@@ -48,7 +48,7 @@ export async function analyze(file:File, mode:string, question:string, signal:Ab
   let retained=false,seen=0
   try {
     progress('Checking video and sound…')
-    for(let attempt=0;attempt<900;attempt++){
+    for(let attempt=0;attempt<7200;attempt++){
       signal.throwIfAborted()
       const state=await read(await fetch(url+'?since='+seen,{headers,signal}))
       if(state.partial?.length){seen+=state.partial.length;onPartial(state.partial)}

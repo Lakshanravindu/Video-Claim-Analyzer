@@ -30,7 +30,7 @@ export function Recorder({onFile}:{onFile:(file:File)=>void}){
     const timer=setInterval(()=>{
       const elapsed=Math.floor((Date.now()-start)/1000)
       setSeconds(elapsed)
-      if(elapsed>=300 && recorder.current?.state==='recording') recorder.current.stop()
+      if(elapsed>=1800 && recorder.current?.state==='recording') recorder.current.stop()
     },250)
     return ()=>clearInterval(timer)
   },[status])
@@ -82,6 +82,6 @@ export function Recorder({onFile}:{onFile:(file:File)=>void}){
     {hint&&<p className="cam-hint" role="status">{hint}</p>}
     {status==='idle'&&<button onClick={()=>setPrep(prep?0:30)}>{prep?'Stop prep timer · '+prep+'s':'30s prep timer'}</button>}
     <label className="cue-toggle"><input type="checkbox" checked={cuesOn} onChange={e=>setCuesOn(e.target.checked)}/>Live cues while recording</label>
-    <small role={error?'alert':undefined}>{error||(cuesOn?'Camera and microphone · Up to 5 minutes · Cues are worked out in this browser, nothing is sent':'Camera and microphone · Up to 5 minutes')}</small>
+    <small role={error?'alert':undefined}>{error||(cuesOn?'Camera and microphone · Up to 30 minutes · Cues are worked out in this browser, nothing is sent':'Camera and microphone · Up to 30 minutes')}</small>
   </div>
 }

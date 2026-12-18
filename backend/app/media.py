@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from threading import Event
 
-MAX_SECONDS = min(300, int(os.getenv("MAX_VIDEO_SECONDS", "300")))
+MAX_SECONDS = min(1800, int(os.getenv("MAX_VIDEO_SECONDS", "1800")))
 MAX_BYTES = min(200, int(os.getenv("MAX_VIDEO_MB", "200"))) * 1_000_000
 
 

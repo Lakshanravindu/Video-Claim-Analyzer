@@ -83,14 +83,14 @@ export function CueStrip({stats}:{stats:CueStats}){
   </div>
 }
 
-export type PlaybackStats={clarity:number|null;rate:number|null;facing:number|null;faces:number}
+export type PlaybackStats={trace:number[];clarity:number|null;rate:number|null;facing:number|null;faces:number}
 /**
  * Live readings from a video that is playing, before its analysis has finished: loudness and an
  * approximate syllable rate from the played sound, and whether the face is turned to the camera.
  * Readings pause with the video and start again after a seek, so they describe what is playing now.
  */
 export function usePlaybackReadings(video:RefObject<HTMLVideoElement|null>,enabled:boolean){
-  const [stats,setStats]=useState<PlaybackStats>({clarity:null,rate:null,facing:null,faces:1})
+  const [stats,setStats]=useState<PlaybackStats>({trace:[],clarity:null,rate:null,facing:null,faces:1})
   useEffect(()=>{
     const v=video.current
     if(!enabled||!v)return
@@ -98,6 +98,7 @@ export function usePlaybackReadings(video:RefObject<HTMLVideoElement|null>,enabl
     let model:Awaited<ReturnType<typeof landmarker>>|undefined
     landmarker().then(m=>{model=m}).catch(()=>{})
     const samples=new Float32Array(2048)
+    let trace:number[]=[],lastPoint=-1
     let recent:number[]=[],faces=1
     const connect=()=>{
       if(analyser)return
@@ -108,7 +109,7 @@ export function usePlaybackReadings(video:RefObject<HTMLVideoElement|null>,enabl
       analyser=audio.createAnalyser();analyser.fftSize=2048
       audio.createMediaStreamSource(stream).connect(analyser)
     }
-    const restart=()=>{meter=new AudioMeter();recent=[]}
+    const restart=()=>{meter=new AudioMeter();recent=[];trace=[];lastPoint=-1;setStats({trace:[],clarity:null,rate:null,facing:null,faces:0})}
     const tick=()=>{
       if(stop)return
       frame=requestAnimationFrame(tick)
@@ -136,9 +137,14 @@ export function usePlaybackReadings(video:RefObject<HTMLVideoElement|null>,enabl
           if(f!=null)recent=[...recent.slice(-49),+f]
         }catch{model=undefined}
       }
-      const next={clarity:meter.clarity(t),rate:meter.rate(t),facing:recent.length>=10?recent.reduce((a,b)=>a+b,0)/recent.length:null,faces}
+      if(analyser&&t-lastPoint>=.12){
+        const db=10*Math.log10(samples.reduce((sum,x)=>sum+x*x,0)/samples.length+1e-12)
+        trace=[...trace.slice(-79),Math.max(0,Math.min(1,(db+60)/60))]
+        lastPoint=t
+      }
+      const next={trace,clarity:meter.clarity(t),rate:meter.rate(t),facing:recent.length>=10?recent.reduce((a,b)=>a+b,0)/recent.length:null,faces}
       setStats(s=>Math.abs((s.clarity??-99)-(next.clarity??-99))<1&&Math.abs((s.rate??-9)-(next.rate??-9))<.1&&
-        Math.abs((s.facing??-1)-(next.facing??-1))<.02&&s.faces===next.faces?s:next)
+        Math.abs((s.facing??-1)-(next.facing??-1))<.02&&s.faces===next.faces&&s.trace===trace?s:next)
     }
     frame=requestAnimationFrame(tick)
     v.addEventListener('seeking',restart)

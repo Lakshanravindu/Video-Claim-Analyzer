@@ -1,0 +1,3 @@
+-r requirements.txt
+# Optional face measurements. Apache-2.0. Check current terms before redistribution.
+mediapipe>=0.10.14,<0.11

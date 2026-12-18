@@ -1,5 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {Video,Square} from 'lucide-react'
+import {useLiveCues,CueOverlay,CueStrip} from './LiveCues'
+import './cues.css'
 
 export function Recorder({onFile}:{onFile:(file:File)=>void}){
   const preview=useRef<HTMLVideoElement>(null)
@@ -8,6 +10,9 @@ export function Recorder({onFile}:{onFile:(file:File)=>void}){
   const [seconds,setSeconds]=useState(0)
   const [status,setStatus]=useState('idle')
   const [prep,setPrep]=useState(0)
+  const [stream,setStream]=useState<MediaStream|null>(null)
+  const [cuesOn,setCuesOn]=useState(true)
+  const cues=useLiveCues(preview,status==='recording'?stream:null,cuesOn)
   useEffect(()=>{
     if(prep<=0)return
     const id=setTimeout(()=>setPrep(n=>n-1),1000)
@@ -39,23 +44,28 @@ export function Recorder({onFile}:{onFile:(file:File)=>void}){
       const parts:Blob[]=[]
       rec.ondataavailable=e=>{if(e.data.size) parts.push(e.data)}
       rec.onstop=()=>{
-        rec.stream.getTracks().forEach(t=>t.stop())
+        rec.stream.getTracks().forEach(t=>t.stop());setStream(null)
         if(!running.current)return
         setStatus('idle')
         const type=parts[0]?.type || rec.mimeType
         onFile(new File(parts,'Answer.'+(type.includes('mp4')?'mp4':'webm'),{type}))
       }
-      rec.start();setStatus('recording')
+      rec.start();setStream(stream);setStatus('recording')
     }catch{
       stream?.getTracks().forEach(t=>t.stop())
       setStatus('idle');setError('Camera unavailable. Check camera and microphone permissions or upload a file.')
     }
   }
   return <div className="capture">
-    <video hidden={status!=='recording'} ref={preview} autoPlay playsInline muted/>
+    <div className="cue-stage" hidden={status!=='recording'}>
+      <video ref={preview} autoPlay playsInline muted/>
+      {cuesOn&&<CueOverlay stats={cues}/>}
+    </div>
+    {status==='recording'&&cuesOn&&<CueStrip stats={cues}/>}
     {status==='recording'?<button onClick={()=>recorder.current?.stop()}><Square size={15}/>Stop · {seconds}s</button>:
       <button disabled={status==='waiting'} onClick={start}><Video size={18}/>{status==='waiting'?'Waiting for permission…':'Start recording'}</button>}
     {status==='idle'&&<button onClick={()=>setPrep(prep?0:30)}>{prep?'Stop prep timer · '+prep+'s':'30s prep timer'}</button>}
-    <small>{error||'Camera and microphone · Up to 5 minutes'}</small>
+    <label className="cue-toggle"><input type="checkbox" checked={cuesOn} onChange={e=>setCuesOn(e.target.checked)}/>Live cues while recording</label>
+    <small>{error||(cuesOn?'Camera and microphone · Up to 5 minutes · Cues are worked out in this browser, nothing is sent':'Camera and microphone · Up to 5 minutes')}</small>
   </div>
 }

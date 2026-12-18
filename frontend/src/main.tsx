@@ -88,6 +88,7 @@ function Studio(){
   const [correction,setCorrection]=useState<Correction>()
   const [playing,setPlaying]=useState(false)
   const [meshOn,setMeshOn]=useState(true)
+  const [labelsOn,setLabelsOn]=useState(true)
   const [meshStatus,setMeshStatus]=useState('')
   const [liveFace,setLiveFace]=useState<LiveFace|null>(null)
   useEffect(()=>{if(online&&!catalog)loadCatalog().then(setCatalog).catch(()=>{})},[online,catalog])
@@ -240,7 +241,7 @@ function Studio(){
               else if(!v.videoWidth)setError('This file has no playable video.')
               else setReady(true)
             }} onError={()=>{setError('Your browser could not play this video. Try H.264 MP4.');setReady(false)}}/>
-            {report&&available&&<FaceOverlay video={player} enabled={meshOn} onFace={setLiveFace} onStatus={setMeshStatus}/>}</div>
+            {report&&available&&<FaceOverlay video={player} enabled={meshOn} labels={labelsOn} movement={report.delivery?.face?.movement} onFace={setLiveFace} onStatus={setMeshStatus}/>}</div>
             {!report&&<div className="filename"><FileVideo/><span>{file.name}</span>{(file.size/1e6).toFixed(1)} MB</div>}</>:
           record?<Recorder onFile={choose}/>:<>
             <input hidden type="file" ref={input} accept=".mp4,.webm,.mov" onChange={e=>{choose(e.target.files?.[0]);e.target.value=''}}/>
@@ -315,7 +316,7 @@ function Studio(){
             speaker={political?.metadata.speaker||''} language={report.profile.language} delivery={report.delivery} showDelivery={t=>{go('delivery');seek(t)}}/>}
           {(tab===id||id==='voice')&&['face','voice','body','technical','delivery'].includes(id)&&(report.delivery?
             <DeliveryPanel delivery={report.delivery} duration={report.duration_sec} {...{now,seek}} view={id}>
-              {id==='face'&&<FaceDetails {...{face,tracking,meshOn,setMeshOn,available,seek}} status={meshStatus} movement={report.delivery.face?.movement}/>}
+              {id==='face'&&<FaceDetails {...{face,tracking,meshOn,setMeshOn,labelsOn,setLabelsOn,available,seek}} status={meshStatus} movement={report.delivery.face?.movement}/>}
               {id==='delivery'&&<>
                 <h2>Playback & changes</h2>
                 <Waveform delivery={report.delivery} quiet={report.quiet_intervals} duration={report.duration_sec} now={now} seek={t=>{if(player.current)player.current.currentTime=t}}/>

@@ -65,7 +65,8 @@ function Numbers({save,session,quote}:{save:(formula:string)=>void;session:Sessi
 
 export type Correction={id:string;index:number;text:string;at:number}
 
-export function Political({report,session,seek,maximum,busy,setBusy,save,correction}:{
+export function Political({report,session,seek,maximum,busy,setBusy,save,correction,picked}:{
+  picked?:number;
   report:Report;session:Session;seek:(t:number)=>void;maximum:number;busy:boolean;
   setBusy:(b:boolean)=>void;save:(data:unknown)=>void;correction?:Correction
 }){
@@ -224,16 +225,21 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
   const priceLabel=price?.stage==='extract'?'Extract claims and review speaking':price?.stage==='style'?'Review speaking':'Verify evidence'
   const conflicts=arith.checks.filter(c=>c.result==='conflict')
   return <section className="review politics">
-    <h2>Political statement analysis</h2>
+    <h2>Choose statements to check</h2>
     <p>Confirm who spoke and what they said. Only selected public material leaves this computer.</p>
     <fieldset disabled={busy}>
+      {picked!=null&&turns[picked]&&<div className="pc-overlap">
+        <b>At {time(turns[picked].start_sec)}</b><blockquote>{turns[picked].text}</blockquote>
+        {!confirmed?<button className="outline" onClick={()=>setTurns(turns.map((x,i)=>i===picked?{...x,role:'speaker'}:x))}>Select this speaker passage</button>:
+          turns[picked].role==='speaker'&&<button className="outline" disabled={claims.length>=10||claims.some(c=>c.occurrences.includes(picked))} onClick={()=>add(turns[picked])}>Add this claim for review</button>}
+      </div>}
       <details open={!confirmed}><summary>1 · Recording and transcript</summary>
         <small>Dates and speaker details are supplied by you and remain unverified. Source URLs are saved locally as references.</small>
-        <div className="pc-grid">{(Object.keys(meta) as (keyof typeof meta)[]).map(k=>
+        <details><summary>Speaker, dates and earlier sources</summary><div className="pc-grid">{(Object.keys(meta) as (keyof typeof meta)[]).map(k=>
           <label key={k}>{labels[k]}<input disabled={confirmed} type={['event','published','earlier_date'].includes(k)?'date':k.endsWith('Url')?'url':'text'}
             maxLength={k==='speaker'?120:k==='jurisdiction'?100:k==='background'?800:900}
             value={meta[k]} onChange={e=>setMeta({...meta,[k]:e.target.value})}/></label>)}</div>
-        <p>{report.warning||'Mark questions and quotations separately. Unassigned passages are excluded.'}</p>
+        </details><p>{report.warning||'Mark questions and quotations separately. Unassigned passages are excluded.'}</p>
         {!confirmed&&<button className="outline" onClick={()=>setTurns(turns.map(t=>({...t,role:'speaker'})))}>Mark all as speaker</button>}
         <div className="pc-turns">{turns.map((t,i)=><article key={i}>
           <div className="pc-row"><button onClick={()=>seek(t.start_sec)}><Play/>{time(t.start_sec)}–{time(t.end_sec)}</button>
@@ -286,7 +292,7 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
             <span>{f.proposition}{f.names.length>0&&<small>Possible names · {f.names.join(' · ')}</small>}</span>
             <button className="outline" onClick={()=>addDrafts([f])}>Add</button></div>)}
         </details>}
-        {!standard&&<p>Free mode · Search public records, select passages and record cited verdicts yourself. Standard adds AI extraction and proposed verdicts.</p>}
+        {!standard&&<p>Free mode · Search public records, select passages and record cited verdicts yourself. Optional AI review adds extraction and proposed verdicts.</p>}
         {extraction&&!claims.length&&<p>No attributed claims returned. Select a speaker passage above.</p>}
         {!!extraction?.omitted&&<small>Additional claims omitted · {extraction.omitted}</small>}
         {claims.map((c,i)=><article className="pc-card" id={'claim-C'+(i+1)} key={i}>
@@ -309,7 +315,8 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
               {c.alternate_query&&<button onClick={()=>update(i,{query:c.alternate_query!})}>Use Astra's English wording</button>}
               {c.variants&&!c.variants.length&&<small>No other spellings. Write an English or Sinhala version yourself.</small>}
               {c.variants?.map(v=><button key={v.query} title={v.note} onClick={()=>update(i,{query:v.query})}>{v.query}</button>)}</div>
-            <small>Search in the speaker's language first, then in English. Spelling suggestions are made on this computer.</small>
+            <button className="outline" disabled={!meta.speaker.trim()} onClick={()=>update(i,{query:('"'+meta.speaker.trim()+'" '+c.proposition+(meta.event?' before:'+meta.event:'')).slice(0,300)})}>Prepare earlier statement search</button>
+            <small>Enter the speaker and recording date before confirming turns. Review the query before sending. Compare dated passages in context.</small>
             <label className="pc-check"><input type="checkbox" checked={!!c.local} onChange={e=>update(i,{local:e.target.checked})}/>Prefer Sri Lankan sources (pages from other countries can still appear)</label>
             <div className="pc-row"><button className="outline" disabled={c.query.trim().length<3} onClick={()=>lookup(i)}><Search/> Send query to Tavily</button>
               <small>Basic · up to 1 credit {left!=null?' · '+left+' searches left':''}</small></div>

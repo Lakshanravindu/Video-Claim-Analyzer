@@ -31,10 +31,7 @@ export function ProfileInputs({profile,change,catalog}:{profile:Profile;change:(
   }
   const interview=(profile.preset||'interview')==='interview'
   const fields=(interview?['level','kind','language','reply_language','target']:['language','reply_language','target']) as ('level'|'kind'|'language'|'reply_language'|'target')[]
-  return <><label className="pc-language">Practice type
-      <select value={profile.preset} onChange={e=>change({...profile,preset:e.target.value})}>
-        {PRESET_ORDER.filter(k=>!catalog||catalog.presets[k]).map(k=><option key={k} value={k}>{presetName(catalog,k)}</option>)}</select></label>
-    {catalog&&<small className="pc-audience">Audience · {catalog.presets[profile.preset||'interview']?.audience}</small>}
+  return <>
     <details className="profile"><summary>{interview?'Customize interview':'Customize practice'}</summary>
     {interview&&<label>Role<input placeholder="e.g. Software engineer" maxLength={120} value={profile.role} onChange={e=>change({...profile,role:e.target.value})}/></label>}
     {fields.map(k=><label key={k}>

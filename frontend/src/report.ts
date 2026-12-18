@@ -154,7 +154,7 @@ export function buildReport(o:{earlier?:T.ProfileSnapshot[];assessment?:Assessme
     calculations:c.calculations.slice(0,20),translation:c.translation||null}))
   const comparisons:T.Comparison[]=(p?.comparisons||[]).map(c=>({first:c.first,second:c.second,spans:c.spans,
     sources:[],scope_differences:c.scope_differences,explanation:c.explanation,category:c.category}))
-  return {...common,mode:'political',claims,comparisons,speaker_quotes:o.quotes}
+  return {...common,mode:'political',claims,comparisons,speaker_quotes:o.quotes,scorecard:o.scorecard??null}
 }
 
 export async function validate(data:unknown):Promise<T.Report>{

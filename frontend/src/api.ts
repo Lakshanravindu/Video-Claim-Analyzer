@@ -22,6 +22,7 @@ export interface Report {
   mode: string; question: string; duration_sec: number; width: number; height: number;
   peak_db:number; codec: string; quiet_intervals:{start_sec:number;end_sec:number}[]
   fps?:number; delivery?:Delivery|null; language_review?:LanguageReview
+  transcription?:{source:'local'|'openai';model:string;cost_usd:number;approximate_word_times:boolean}
 }
 export type Flag={segment:number;start_sec:number;end_sec:number;text:string;kind:string;probability:number|null;reason:string;value?:string;ambiguous?:boolean}
 export interface LanguageReview {
@@ -31,9 +32,9 @@ export interface LanguageReview {
 
 export async function analyze(file:File, mode:string, question:string, signal:AbortSignal,
                               progress:(message:string)=>void, profile:Profile,tier:string,
-                              keep:(s:Session)=>void, visual=true): Promise<Report> {
+                              keep:(s:Session)=>void, visual=true, onPartial:(parts:any[])=>void=()=>{}, cloud=false): Promise<Report> {
   const data = new FormData()
-  Object.entries({file,mode,question,consent:"true",tier,transcript:"true",visual:String(visual),...profile}).forEach(([k,v])=>data.append(k,v))
+  Object.entries({file,mode,question,consent:"true",tier,transcript:"true",visual:String(visual),cloud_transcript:String(cloud),...profile}).forEach(([k,v])=>data.append(k,v))
   const read = async(response:Response)=>{
     const json = await response.json().catch(()=>null)
     if(!response.ok || !json) throw Error(typeof json?.detail==='string'?json.detail:'Check your local server and try again.')
@@ -44,12 +45,13 @@ export async function analyze(file:File, mode:string, question:string, signal:Ab
   const {job_id,token} = await read(await fetch('/api/jobs',{method:'POST',body:data}))
   const url='/api/jobs/'+job_id
   const headers={Authorization:'Bearer '+token}
-  let retained=false
+  let retained=false,seen=0
   try {
     progress('Checking video and sound…')
     for(let attempt=0;attempt<900;attempt++){
       signal.throwIfAborted()
-      const state=await read(await fetch(url,{headers,signal}))
+      const state=await read(await fetch(url+'?since='+seen,{headers,signal}))
+      if(state.partial?.length){seen+=state.partial.length;onPartial(state.partial)}
       if(state.status==='failed'||state.status==='cancelled') throw Error((state.error||'Analysis stopped.')+(state.stage?' · Stage: '+state.stage.replace('…',''):''))
       if(state.status==='done'){
         const report=await read(await fetch(url+'/results',{headers,signal}))

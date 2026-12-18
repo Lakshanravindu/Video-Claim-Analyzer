@@ -82,3 +82,68 @@ export function CueStrip({stats}:{stats:CueStats}){
     <span><Gauge/>Pace <b>{pace}</b><small>approx.</small></span>
   </div>
 }
+
+export type PlaybackStats={clarity:number|null;rate:number|null;facing:number|null;faces:number}
+/**
+ * Live readings from a video that is playing, before its analysis has finished: loudness and an
+ * approximate syllable rate from the played sound, and whether the face is turned to the camera.
+ * Readings pause with the video and start again after a seek, so they describe what is playing now.
+ */
+export function usePlaybackReadings(video:RefObject<HTMLVideoElement|null>,enabled:boolean){
+  const [stats,setStats]=useState<PlaybackStats>({clarity:null,rate:null,facing:null,faces:1})
+  useEffect(()=>{
+    const v=video.current
+    if(!enabled||!v)return
+    let stop=false,frame=0,lastFace=0,meter=new AudioMeter(),audio:AudioContext|undefined,analyser:AnalyserNode|undefined
+    let model:Awaited<ReturnType<typeof landmarker>>|undefined
+    landmarker().then(m=>{model=m}).catch(()=>{})
+    const samples=new Float32Array(2048)
+    let recent:number[]=[],faces=1
+    const connect=()=>{
+      if(analyser)return
+      const capture=(v as HTMLVideoElement&{captureStream?:()=>MediaStream;mozCaptureStream?:()=>MediaStream})
+      const stream=capture.captureStream?.()??capture.mozCaptureStream?.()
+      if(!stream?.getAudioTracks().length)return
+      audio=new AudioContext()
+      analyser=audio.createAnalyser();analyser.fftSize=2048
+      audio.createMediaStreamSource(stream).connect(analyser)
+    }
+    const restart=()=>{meter=new AudioMeter();recent=[]}
+    const tick=()=>{
+      if(stop)return
+      frame=requestAnimationFrame(tick)
+      if(v.paused||v.ended)return
+      connect()
+      const t=performance.now()/1000
+      if(analyser){
+        analyser.getFloatTimeDomainData(samples)
+        let sum=0
+        for(const x of samples)sum+=x*x
+        meter.push(t,10*Math.log10(sum/samples.length+1e-12))
+      }
+
+      if(model&&v.readyState>=2&&t-lastFace>=.2){
+        lastFace=t
+        try{
+          const r=model.detectForVideo(v,performance.now())
+          faces=r.faceLandmarks.length
+          const m=r.facialTransformationMatrixes?.[0]?.data
+          const shapes:Record<string,number>={}
+          for(const c of r.faceBlendshapes?.[0]?.categories||[])shapes[c.categoryName]=c.score
+          const yaw=yawOf(m),pitch=m?Math.atan2(m[6],m[10])*180/Math.PI:null
+          const f=faces===1&&yaw!=null&&pitch!=null?cameraFacing({yaw,pitch,shapes}):null
+          // The last ten seconds of readable frames.
+          if(f!=null)recent=[...recent.slice(-49),+f]
+        }catch{model=undefined}
+      }
+      const next={clarity:meter.clarity(t),rate:meter.rate(t),facing:recent.length>=10?recent.reduce((a,b)=>a+b,0)/recent.length:null,faces}
+      setStats(s=>Math.abs((s.clarity??-99)-(next.clarity??-99))<1&&Math.abs((s.rate??-9)-(next.rate??-9))<.1&&
+        Math.abs((s.facing??-1)-(next.facing??-1))<.02&&s.faces===next.faces?s:next)
+    }
+    frame=requestAnimationFrame(tick)
+    v.addEventListener('seeking',restart)
+    return ()=>{stop=true;cancelAnimationFrame(frame);v.removeEventListener('seeking',restart);void audio?.close()}
+
+  },[enabled,video])
+  return stats
+}

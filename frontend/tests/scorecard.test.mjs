@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {runningScores,scoreSeries,recent,unclearWords,measuresSoFar} from '../src/scorecard.ts'
+import {runningScores,scoreSeries,recent,unclearWords,measuresSoFar,categoriesFor,captionAt} from '../src/scorecard.ts'
 
 const card = {segments: [
   {segment: 0, start_sec: 0, end_sec: 10, eye_contact: 90, body_language: null, voice: 80, content: 70},
@@ -46,4 +46,18 @@ test('measurements so far use the seconds already played', () => {
   assert.equal(m.fillers, 1)
   assert.equal(m.lookAways, 1)
   assert.equal(measuresSoFar(report, 1).lookAways, 0)
+})
+
+test('speech review names its categories and never shows eye contact',()=>{
+  assert.deepEqual(categoriesFor('political').map(c=>c[0]),['voice','body_language','content'])
+  assert.equal(categoriesFor('practice').length,4)
+})
+
+test('captions while analysing show the text at the playhead or how far it has got',()=>{
+  const parts=[{start_sec:0,end_sec:4,text:'Good morning.',fillers:[]},{start_sec:5,end_sec:9,text:'Um, thank you.',fillers:[{text:'Um',start_sec:5}]}]
+  assert.equal(captionAt(parts,2).text,'Good morning.')
+  assert.deepEqual(captionAt(parts,6),{text:'Um, thank you.',reached:9,fillers:1,waiting:false})
+  const ahead=captionAt(parts,20)
+  assert.equal(ahead.text,null);assert.equal(ahead.waiting,true);assert.equal(ahead.reached,9)
+  assert.equal(captionAt([],3).waiting,true)
 })

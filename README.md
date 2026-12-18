@@ -72,6 +72,15 @@ The tabs below playback include **Technical details** for recording quality and 
 - **Local claim suggestions** identify figures, years, names and reporting phrases after speaker confirmation. Review the draft wording before adding it. If an earlier statement was supplied, the consistency panel can suggest related passages. Text and number overlap help locate evidence but cannot establish support. Each edited public query needs confirmation. Only retrieved page text can support a verdict. The **Evidence** row opens statement details and **Inspect** opens the corresponding claim and quotes. A reopened or edited claim loses its previous verdict.
 - Run the scoring tests with Node 22.12+ using `node --experimental-strip-types --test frontend/tests/assessment.test.mjs`. On Windows with MediaPipe installed, use `.venv\Scripts\python.exe -m pytest -q -s backend/tests` to avoid native logging issues with output capture.
 
+## Speech review
+
+Political statements open on **Speech review**, next to **Fact-check**, **Quotes**, **Transcript**, **Progress** and **Export**. Every other tab, and the face mesh, is behind **Measurement details**.
+
+- **While it analyses:** play the video straight away. The browser shows the voice level, an approximate pace and how often the face is turned to the camera. The text appears as each part finishes transcribing. Scores follow when the analysis is done.
+- **Live review:** while the video plays, the panel beside it shows gestures, pace, fillers and possibly unclear words so far. After scoring it also shows the delivery score so far and its graph. Each claim's verdict appears when the claim is spoken.
+- **Delivery scores (Standard):** after you confirm the speaker's turns in Fact-check, AI scores **Professional delivery**, **Body language** and **Message clarity** for those turns only. It lists strong and weak moments, each with a moment to replay. Eye contact is not scored, because speakers address the room. The scores never judge whether a claim is true, or a speaker's honesty, emotions or politics. You see the cost first, and the request sends only the speaker's text and the measurements.
+- The card also sums up the claim verdicts and the speaker's saved quotes.
+
 ## Political statement analysis
 
 1. Choose **Political statement**, upload an authorized public clip and confirm permission. Enter the speaker, recording date and any earlier statement. These details stay unverified.
@@ -85,6 +94,10 @@ The tabs below playback include **Technical details** for recording quality and 
 
 Choose **Speech language** (Auto, English, සිංහල or සිංහල + English) and, separately, the language for coaching and evidence explanations. Mixed speech detects the language per segment. Quotes always stay in their original script, and translations are stored in a separate field.
 
+- **OpenAI transcription (optional).** The offline model finds little or no Sinhala text. In a 30 s test clip it found none. For political statements in Standard or Advanced with Sinhala or mixed speech, you can tick **Transcribe the Sinhala speech with OpenAI**. This sends the **audio** to OpenAI's `gpt-transcribe`, at about $0.0045 a minute, shown before you start and counted toward the upload's spending limit.
+  - `gpt-transcribe` gives no timestamps. Instead, the voice detector bundled with faster-whisper cuts the speech into phrases of about 6–15 s at short pauses, and each phrase is transcribed on its own. Phrase times are measured; word times inside a phrase are spread by word length and are estimates. Word confidence comes from the returned token probabilities.
+  - The API does not accept `si` as a language code, so the language is named in the prompt.
+  - If a request fails, the app falls back to the offline model and says so.
 - **Numbers.** Sinhala number words such as විසිපහ (25), දෙදහස් විසිහතර (2024), පනස් දහසක් (50,000) and හතර දශම පහ (4.5) are read as digits for arithmetic checks, along with lakh, crore and මිලියන. Words that are also ordinary words, such as එක, are converted only next to a scale, currency or percent.
 - **Speech measures.** Sinhala words carry suffixes, so the Voice tab also shows an approximate syllable rate. Filler candidates include මේ, ඉතින්, අර and ඒ කියන්නේ, and they count only when set off by a pause or comma.
 - **Local evidence.** Under each claim, **Other spellings** suggests digit and English wordings, such as 100 million for මිලියන සියයක්, computed on this computer. **Prefer Sri Lankan sources** adds Tavily's Sri Lanka country boost at no extra credit. Each source shows its script and whether it is a .lk site.

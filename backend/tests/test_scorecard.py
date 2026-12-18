@@ -35,7 +35,7 @@ def test_evidence_lists_timed_moments_and_skips_fillers_as_unclear():
 
 
 def test_payload_sends_numbers_and_text_only():
-    request, _ = scorecard.payload(result(), scorecard.Request(limit_cents=5))
+    request, _, _ = scorecard.payload(result(), scorecard.Request(limit_cents=5))
     data = json.loads(request["input"])
     assert data["segments"][0]["eye_contact"] == 1.0 and data["segments"][1]["eye_contact"] == .2
     assert data["segments"][1]["away_sec"] == 3.5
@@ -121,6 +121,38 @@ def test_the_estimate_assumes_a_full_card_of_output():
     from backend.app import coaching
     ledger = coaching.Ledger()
     quote = scorecard.preview(ledger, result(), scorecard.Request(limit_cents=30))
-    request, _ = scorecard.payload(result(), scorecard.Request(limit_cents=30))
+    request, _, _ = scorecard.payload(result(), scorecard.Request(limit_cents=30))
     text = len(json.dumps(request, ensure_ascii=False, sort_keys=True).encode())
     assert quote["estimated_usd"] * coaching.UNIT == pytest.approx((text // 3) * 80 + scorecard.EXPECTED_OUTPUT * 400)
+
+
+def political():
+    r = result()
+    r.update(mode="political", question="", segments=r["segments"] + [
+        dict(start_sec=20.0, end_sec=30.0, text=" Thank you, minister.", words=[])])
+    r["delivery"]["speech"]["fillers"].append(dict(text="uh", start_sec=21.0, end_sec=21.3))
+    r["duration_sec"] = 30.0
+    return r
+
+
+def test_speech_review_scores_only_chosen_turns_and_never_eye_contact():
+    r = political()
+    request, marks, chosen = scorecard.payload(r, scorecard.Request(limit_cents=30, segments=[1, 0]))
+    data = json.loads(request["input"])
+    assert chosen == [0, 1] and [s["segment"] for s in data["segments"]] == [0, 1]
+    assert "question" not in data and request["instructions"] == scorecard.SPEECH_INSTRUCTIONS
+    # The interviewer's filler at 21 s cannot be cited.
+    assert "filler:1" not in marks and "filler:0" in marks
+    out = scorecard.grounded(json.dumps(dict(
+        segments=[dict(segment=0, eye_contact=90, body_language=None, voice=80, content=70),
+                  dict(segment=2, eye_contact=None, body_language=None, voice=10, content=10)],
+        summaries=[], good=[], fix=[dict(category="content", evidence="seg:2", quote="Thank you", note="x", tip="y")])),
+        r, marks, chosen)
+    scores = {c["key"]: c["score"] for c in out["categories"]}
+    assert scores["eye_contact"] is None and scores["voice"] == 80
+    assert out["fix"] == [] and [s["segment"] for s in out["segments"]] == [0]
+
+
+def test_speech_review_rejects_turns_outside_the_recording():
+    with pytest.raises(Exception, match="Choose segments"):
+        scorecard.payload(political(), scorecard.Request(limit_cents=30, segments=[9]))

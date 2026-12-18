@@ -272,7 +272,7 @@ function Studio(){
               else if(!v.videoWidth)setError('This file has no playable video.')
               else setReady(true)
             }} onError={()=>{setError('Your browser could not play this video. Try H.264 MP4.');setReady(false)}}/>
-            {report&&available&&<FaceOverlay video={player} enabled={meshOn&&details} labels={labelsOn} movement={report.delivery?.face?.movement} onFace={setLiveFace} onStatus={setMeshStatus}/>}</div>
+            {report&&available&&<FaceOverlay video={player} enabled={meshOn} labels={labelsOn} movement={report.delivery?.face?.movement} onFace={setLiveFace} onStatus={setMeshStatus}/>}</div>
             {!report&&<div className="filename"><FileVideo/><span>{file.name}</span>{(file.size/1e6).toFixed(1)} MB</div>}</>:
           record?<Recorder onFile={choose}/>:<>
             <input hidden type="file" ref={input} accept=".mp4,.webm,.mov" onChange={e=>{choose(e.target.files?.[0]);e.target.value=''}}/>

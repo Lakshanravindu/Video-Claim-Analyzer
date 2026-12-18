@@ -33,7 +33,7 @@ The speech setup downloads the multilingual Whisper base model once into the ign
 
 ## Interview report card
 
-A practice upload opens on the **Report card**. The main tabs are Report card, Transcript, Self-review, Progress and Export. **Measurement details**, at the right of the tab bar, adds the measurement tabs: Speaking quality, Face, Voice, Body, Timeline, Answer coaching, Answer relevance, Language check and Technical details.
+A practice upload opens on the **Report card**. The main tabs are Report card, Transcript, Self-review, Progress and Export. **Measurement details**, at the right of the tab bar, adds the measurement tabs: Speaking quality, Face, Voice, Body, Timeline, Answer coaching, Answer relevance, Language check and Technical details. The face mesh and its measurement labels always show on the video; turn them off under **Measurement details → Face**.
 
 - **AI scores** (Standard or Advanced). Select **Check the cost**, approve, then **Score my answer**. Astra receives the transcript and measurements only: per segment pace, filler words, repeats, long pauses, possibly unclear words, eye contact share, look-away seconds, gestures, posture shifts and nods. Your video, audio and face data are never sent ([backend/app/scorecard.py](backend/app/scorecard.py)).
   - **Scoring.** Astra scores every transcript segment from 0 to 100 for eye contact, body language, voice and fluency, and answer content. A score is left empty where a segment has no evidence. Each category score is the duration-weighted mean of its segment scores. The overall score is the mean of at least two category scores.
@@ -74,7 +74,7 @@ The tabs below playback include **Technical details** for recording quality and 
 
 ## Speech review
 
-Political statements open on **Speech review**, next to **Fact-check**, **Quotes**, **Transcript**, **Progress** and **Export**. Every other tab, and the face mesh, is behind **Measurement details**.
+Political statements open on **Speech review**, next to **Fact-check**, **Quotes**, **Transcript**, **Progress** and **Export**. Every other tab is behind **Measurement details**. The face mesh and its measurement labels always show on the video.
 
 - **While it analyses:** play the video straight away. The browser shows the voice level, an approximate pace and how often the face is turned to the camera. The text appears as each part finishes transcribing. Scores follow when the analysis is done.
 - **Live review:** while the video plays, the panel beside it shows gestures, pace, fillers and possibly unclear words so far. After scoring it also shows the delivery score so far and its graph. Each claim's verdict appears when the claim is spoken.

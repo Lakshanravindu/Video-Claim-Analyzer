@@ -18,7 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / "backend/.env")
-from . import advanced, lang, plan, presets, media, search, speech, coaching, facts, claims, pipeline, vision, schemas, coverage, quotes, scorecard
+from . import advanced, lang, plan, presets, media, search, speech, coaching, facts, claims, pipeline, vision, schemas, coverage, quotes, scorecard, cloud_speech
 
 TTL = int(os.getenv("JOB_TTL_MINUTES", "30")) * 60
 TEMP = ROOT / ".cache" / "jobs"
@@ -116,17 +116,36 @@ def health():
             "languages":list(lang.LANGUAGES), "validation":lang.VALIDATION}
 
 
-async def process(job, folder, path, mode, question, tier, profile, transcript, visual=True):
+async def process(job, folder, path, mode, question, tier, profile, transcript, visual=True, cloud=False):
     try:
         with folder:
             stats = await asyncio.to_thread(media.inspect_video, path, job.cancelled)
             segments, warning = [], ""
-            if transcript and not job.cancelled.is_set():
+            share = lambda seg: len(job.partial) < speech.PARTIAL_LIMIT and job.partial.append(speech.partial(seg))
+            transcription = dict(source="local", model=speech.MODEL.name, cost_usd=0.0, approximate_word_times=False)
+            if transcript and cloud and not job.cancelled.is_set():
+                if job.ledger.spent + cloud_speech.cost_units(stats["duration_sec"]) > coaching.MAX_CENTS * coaching.UNIT // 100:
+                    warning = "OpenAI transcription would pass the spending limit. Used the offline model instead."
+                else:
+                    job.stage = "Transcribing with OpenAI…"
+                    try:
+                        segments, seconds = await asyncio.to_thread(
+                            cloud_speech.transcribe, path, job.cancelled, profile["language"], stats["duration_sec"], share)
+                        cost = cloud_speech.cost_units(seconds)
+                        job.ledger.spent += cost
+                        transcription = dict(source="openai", model=cloud_speech.MODEL, cost_usd=cost / coaching.UNIT,
+                                             approximate_word_times=True)
+                    except InterruptedError:
+                        raise
+                    except Exception:
+                        segments, job.partial[:] = [], []
+                        warning = "OpenAI transcription failed. Used the offline model instead."
+            if transcript and not segments and not job.cancelled.is_set():
                 job.stage = "Transcribing speech on this computer…"
                 try:
-                    segments, warning = await asyncio.to_thread(
-                        speech.transcribe, path, job.cancelled, profile["language"], stats["duration_sec"],
-                        lambda seg: len(job.partial) < speech.PARTIAL_LIMIT and job.partial.append(speech.partial(seg)))
+                    segments, local_warning = await asyncio.to_thread(
+                        speech.transcribe, path, job.cancelled, profile["language"], stats["duration_sec"], share)
+                    warning = " ".join(x for x in (warning, local_warning) if x)
                 except Exception:
                     warning = "Local transcription failed. Enter your answer manually."
             delivery = None
@@ -144,7 +163,7 @@ async def process(job, folder, path, mode, question, tier, profile, transcript, 
             raise InterruptedError
         spoken = ((delivery or {}).get("speech") or {}).get("language") or profile["language"]
         job.result = dict(mode=mode, tier=tier, question=question, profile=profile,
-                          segments=segments, warning=warning, delivery=delivery,
+                          segments=segments, warning=warning, delivery=delivery, transcription=transcription,
                           language_review=dict(language=spoken, mix=lang.mix(segments), flags=lang.flags(segments),
                                                validation=lang.VALIDATION.get(spoken, {}),
                                                low_confidence=lang.LOW_CONFIDENCE), **stats)
@@ -170,8 +189,13 @@ async def upload(file: UploadFile, consent: bool = Form(...),
                  preset: Literal[tuple(presets.PRESETS)] = Form("interview"),
                  target: int = Form(0,ge=0,le=300),
                  language: Literal["auto","en","si","mixed"] = Form("auto"),
-                 reply_language: Literal["auto","en","si"] = Form("auto"), visual: bool = Form(True)):
+                 reply_language: Literal["auto","en","si"] = Form("auto"), visual: bool = Form(True),
+                 cloud_transcript: bool = Form(False)):
     expire()
+    if cloud_transcript and not (mode == "political" and tier != "free" and transcript
+                                 and cloud_speech.allowed(language) and coaching.configured()):
+        raise HTTPException(422, "OpenAI transcription needs a political statement in Standard or Advanced, "
+                                 "Sinhala or mixed speech, and a configured key.")
     if tier != "free" and mode=="practice" and not question.strip():
         raise HTTPException(422, "Standard and Advanced coaching require a question or prompt.")
     profile = dict(role=role, level=level, kind=kind, preset=preset, target_seconds=target, language=language,
@@ -196,7 +220,8 @@ async def upload(file: UploadFile, consent: bool = Form(...),
         with path.open("wb") as out:
             while chunk := await file.read(1024 * 1024):
                 out.write(chunk)
-        job.task = asyncio.create_task(process(job, folder, path, mode, question, tier, profile, transcript, visual))
+        job.task = asyncio.create_task(process(job, folder, path, mode, question, tier, profile, transcript, visual,
+                                               cloud_transcript))
     except BaseException:
         jobs.pop(key, None)
         if folder:

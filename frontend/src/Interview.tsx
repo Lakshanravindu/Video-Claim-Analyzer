@@ -61,7 +61,7 @@ interface Receipt {
   input_tokens:number;output_tokens:number;reserved_usd:number
 }
 export interface Edit extends Segment {selected:boolean}
-export interface Work {rows:Edit[];receipt?:Receipt;limit:number;spent:number}
+export interface Work {rows:Edit[];receipt?:Receipt;limit:number;spent:number;stale?:string}
 export function initialWork(r:Report,limit:number):Work{
   const rows=r.segments.length?r.segments:[{text:'',start_sec:0,end_sec:r.duration_sec}]
   return {rows:rows.map(row=>({...row,selected:true})),limit,spent:0}
@@ -82,7 +82,7 @@ export function Interview({report,session,seek,work,setWork,retry,points,busy,se
   const checked=rows.map((r,index)=>({index,text:r.text.trim(),selected:r.selected}))
     .filter(r=>r.selected&&r.text).map(({index,text})=>({index,text}))
   const change=(next:Partial<Work>)=>{
-    setWork({...work,...next,receipt:undefined})
+    setWork({...work,...next,receipt:undefined,stale:undefined})
     setQuote(undefined);approve(false);setError('')
   }
   async function run(confirm:boolean){
@@ -91,7 +91,7 @@ export function Interview({report,session,seek,work,setWork,retry,points,busy,se
     try{
       if(confirm&&quote&&approved){
         const result:Receipt=await submit(session,'coach',{quote_id:quote.quote_id,consent:true})
-        setWork({...work,receipt:result,spent:result.spent_usd})
+        setWork({...work,receipt:result,spent:result.spent_usd,stale:undefined})
         setQuote(undefined);approve(false)
       }else{
         const result:Quote=await submit(session,'estimate',{segments:checked,limit_cents:limit,points:points.slice(0,6)})
@@ -126,7 +126,7 @@ export function Interview({report,session,seek,work,setWork,retry,points,busy,se
         <span>Spent {usd(work.spent)}</span>
         <button className="outline" disabled={!checked.length||busy||!Number.isInteger(limit)||limit<1||limit>maximum} onClick={()=>run(false)}>Estimate cost</button>
       </div>
-      <small>Limit 1–{maximum}¢ · Up to 3 requests per upload. A new upload starts a new budget.</small>
+      <small>Limit 1–{maximum}¢ · Up to {report.tier==='advanced'?5:3} requests per upload{report.tier==='advanced'?', shared with excerpt reads':''}. A new upload starts a new budget.</small>
       {quote&&<>
         <p>Estimated {usd(quote.estimated_usd)} · Reserved up to {usd(quote.maximum_usd)} · Limit {usd(quote.limit_usd)}</p>
         {!quote.allowed?<p role="alert">{quote.reserved_usd?'Previous usage unknown. Requests paused.':'Limit exceeded. Select less text or check your budget and request count.'}</p>:
@@ -137,6 +137,7 @@ export function Interview({report,session,seek,work,setWork,retry,points,busy,se
       </>}
       {receipt&&<p>{receipt.cost_usd===null?'Cost unknown':receipt.cached?'Saved feedback · $0 additional cost':'Usage cost '+usd(receipt.cost_usd)+' · '+receipt.input_tokens+' input / '+receipt.output_tokens+' output tokens'} {receipt.error}</p>}
     </div>}
+    {feedback&&work.stale&&<p role="alert" className="ax-stale">{work.stale}</p>}
     {feedback&&<div className="feedback">
       <h2>Answer coverage · {feedback.coverage}</h2><p>{feedback.missing}</p>
       <strong>{feedback.score==null?'Insufficient coverage for a score':feedback.score+' / 100'} · {feedback.rated_weight}% of rubric rated</strong>

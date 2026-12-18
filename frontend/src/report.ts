@@ -1,4 +1,5 @@
 import type * as T from './generated-types'
+import type {CrossItem,VisualRecord} from './Advanced'
 import {SCHEMA_VERSION} from './generated-types'
 import {post,type Report as Raw} from './api'
 import type {Work} from './Interview'
@@ -52,7 +53,7 @@ function measure(metric:string,value:number|null|undefined,unit:string,duration:
 
 export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;star:string[];political?:PoliticalState
   points:PointState[];responses:Response[];quotes:T.SpeakerQuote[];includeTranscript:boolean
-  checklist?:string[];plan?:PlanStep[]}):T.Report{
+  checklist?:string[];plan?:PlanStep[];cross?:CrossItem[];visual?:VisualRecord[];reads?:number}):T.Report{
   const {raw}=o
   const d=raw.delivery||undefined
   const duration=raw.duration_sec
@@ -90,15 +91,22 @@ export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;st
   ]:[]
   const changes:T.Measure[]=(d?.changes||[]).map(c=>({...span(c),metric:c.metric,value:c.value,unit:c.unit,
     baseline:c.baseline,coverage:c.coverage,warnings:[`${c.direction} than the clip median`,...c.warnings]}))
-  const skipped=[...(d?.skipped||[]),'Audio/video cross-check and visual claim verification need the Advanced tier.']
+  const advanced=raw.tier==='advanced'
+  const skipped=[...(d?.skipped||[]),advanced?(o.reads?'':'Audio/video cross-check: no excerpt was approved, so no media was sent.'):
+    'Audio/video cross-check and Astra frame reading need the Advanced mode. Manual replay and visual checks remain available.'].filter(Boolean)
+  const source={spoken:'spoken words',on_screen:'on-screen text',caption:'caption'} as const
+  const cross:T.CrossCheck[]=(o.cross||[]).map(c=>({start_sec:c.start_sec,end_sec:c.end_sec,tracks:c.tracks,original:c.original,
+    suggested:c.suggested,reason:`${c.reason} (read from ${source[c.source]}; Astra proposal)`.slice(0,2000),review:c.review}))
+  const visual:T.VisualCheck[]=(o.visual||[]).map(({explanation:_,...v})=>v)
   const common={schema_version:SCHEMA_VERSION as '1.1',measurement_version:d?.measurement_version||'none',
     generated_at:new Date().toISOString(),duration_sec:duration,tier:raw.tier as T.Report['tier'],
-    answer_points:answerPoints(o.points,o.responses),cross_checks:[],visual_checks:[],skipped_checks:skipped,
+    answer_points:answerPoints(o.points,o.responses),cross_checks:cross,visual_checks:visual,skipped_checks:skipped,
     languages:spoken==='mixed'?['si','en']:[spoken],transcript,transcript_omitted:!o.includeTranscript,
-    warnings:[raw.warning,...(d?.warnings||[])].filter(Boolean),quality,metrics,changes,
+    warnings:[raw.warning,...(d?.warnings||[]),o.mode==='practice'?o.work?.stale:''].filter(Boolean) as string[],quality,metrics,changes,
     methodology:METHODOLOGY,limitations:LIMITATIONS}
   if(o.mode==='practice'){
-    const fb=o.work?.receipt?.feedback
+    // Coaching that predates an accepted correction is withheld; the warning explains why.
+    const fb=o.work?.stale?undefined:o.work?.receipt?.feedback
     const rows=o.work?.rows||[]
     const at=(i:number)=>rows[i]?span(rows[i]):{start_sec:0,end_sec:duration}
     const note=(n:{segment:number;quote:string;explanation:string;exercise:string})=>({...at(n.segment),

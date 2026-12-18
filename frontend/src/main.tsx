@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {AudioLines,ArrowRight,Check,CircleHelp,CloudUpload,Download,FileText,FileVideo,Landmark,LockKeyhole,Mic,Monitor,RotateCcw,ShieldCheck,Video,X,LoaderCircle,Shuffle,ScanLine,Circle,CircleCheck} from 'lucide-react'
+import {AudioLines,ArrowRight,Check,CircleHelp,CloudUpload,Download,FileText,FileVideo,Landmark,Mic,Monitor,RotateCcw,ShieldCheck,Video,X,LoaderCircle,Shuffle,ScanLine,Circle,CircleCheck} from 'lucide-react'
 import {analyze,post,release,type Report,type Session} from './api'
 import {checklistFor,loadCatalog,presetName,type Catalog,type PlanStep} from './presets'
 import {printReport} from './pdf'
@@ -10,7 +10,8 @@ import {Recorder} from './Recorder'
 import {Review,type Notes} from './Review'
 import './style.css'
 import './dashboard.css'
-import {Political} from './Political'
+import {Political,type Correction} from './Political'
+import {CrossCheck,VisualCheck,type CrossItem,type VisualRecord} from './Advanced'
 import {DeliveryPanel} from './Delivery'
 import {AnswerRelevance,type Proposal,type Question} from './Coverage'
 import {SpeakerWords} from './Quotes'
@@ -21,7 +22,11 @@ import type {SpeakerQuote} from './generated-types'
 
 const STAGES=['Uploading locally…','Checking video and sound…','Transcribing speech on this computer…','Measuring voice and pauses…','Checking picture and face…']
 const TABS={practice:[['overview','Overview'],['coach','Coach'],['relevance','Answer relevance'],['delivery','Delivery'],['transcript','Transcript'],['language','Language check'],['star','Self-review'],['export','Export']],
-  political:[['overview','Overview'],['claims','Claims & sources'],['relevance','Answer relevance'],['words',"Speaker's own words"],['delivery','Delivery'],['transcript','Transcript'],['language','Language check'],['export','Export']]}
+  political:[['overview','Overview'],['claims','Claims & sources'],['visual','Visual check'],['relevance','Answer relevance'],['words',"Speaker's own words"],['delivery','Delivery'],['transcript','Transcript'],['language','Language check'],['export','Export']]}
+const tabsFor=(practice:boolean,tier?:string)=>{
+  const list=TABS[practice?'practice':'political']
+  return tier==='advanced'?[...list.slice(0,-2),['cross','Cross-check'],...list.slice(-2)]:list
+}
 
 const clock=(time:number)=>Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0')
 
@@ -69,11 +74,14 @@ function Studio(){
   const [catalog,setCatalog]=useState<Catalog>()
   const [plan,setPlan]=useState<PlanStep[]>([])
   const [planNote,setPlanNote]=useState('')
+  const [cross,setCross]=useState<CrossItem[]>([])
+  const [visualChecks,setVisualChecks]=useState<VisualRecord[]>([])
+  const [correction,setCorrection]=useState<Correction>()
   useEffect(()=>{if(online&&!catalog)loadCatalog().then(setCatalog).catch(()=>{})},[online,catalog])
 
   useEffect(()=>{
     const probe=()=>fetch('/api/health').then(r=>r.json()).then(r=>{
-      setOnline(r.status==='ok'&&r.phase===7);setMaximum(r.max_cents||30);setHasVision(!!r.vision)
+      setOnline(r.status==='ok'&&r.phase===8);setMaximum(r.max_cents||30);setHasVision(!!r.vision)
       setOfflineSpeech(r.speech);setHasKey(r.astra)
     }).catch(()=>setOnline(false))
     probe()
@@ -89,7 +97,7 @@ function Studio(){
 
   function choose(next?:File){
     setSession(undefined);setWork(undefined)
-    setNotes({});setPlan([]);setPlanNote('');setPolitical(undefined);setPoints([]);setQuotes([]);setTab('overview');setDirty(false);setExportNote('')
+    setNotes({});setPlan([]);setPlanNote('');setCross([]);setVisualChecks([]);setCorrection(undefined);setPolitical(undefined);setPoints([]);setQuotes([]);setTab('overview');setDirty(false);setExportNote('')
     setError('');setReady(false);setChecked(false);setReport(undefined);setFile(undefined)
     if(!next)return
     if(!/\.(mp4|mov|webm)$/i.test(next.name))return setError('Choose an MP4, MOV or WebM video.')
@@ -112,7 +120,15 @@ function Studio(){
       if(!c.signal.aborted)setError(e instanceof Error?e.message:'Analysis failed.')
     }finally{setBusy('');controller.current=null}
   }
-  useEffect(()=>{if(report)setDirty(true)},[report,work,political,notes,points,quotes,plan])
+  useEffect(()=>{if(report)setDirty(true)},[report,work,political,notes,points,quotes,plan,cross,visualChecks])
+  const tabs=tabsFor(practice,report?.tier)
+  const reviewedText=(practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text))||report?.segments.map(x=>x.text)||[]
+  function applyCorrection(segment:number,text:string,at:number){
+    if(practice&&work){
+      setWork({...work,rows:work.rows.map((r,i)=>i===segment?{...r,text}:r),
+        stale:work.receipt?.feedback?`Coaching used the wording before the correction accepted at ${clock(at)}. Request feedback again; it is left out of the report until then.`:work.stale})
+    }else setCorrection({id:crypto.randomUUID(),index:segment,text,at})
+  }
   useEffect(()=>{
     if(!report||!dirty)return
     const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''}
@@ -130,7 +146,8 @@ function Studio(){
   const reviewTitle=(report?.profile.preset||profile.preset)==='interview'&&(report?.profile.kind||profile.kind)==='behavioral'?'STAR self-review':
     presetName(catalog,report?.profile.preset||profile.preset)+' self-review'
   const built=()=>report&&buildReport({raw:report,mode,question,work,star:notes.steps||[],political,points,responses,quotes,
-    includeTranscript:withTranscript,checklist:items.map(([label])=>label),plan})
+    includeTranscript:withTranscript,checklist:items.map(([label])=>label),plan,cross,visual:visualChecks,
+    reads:cross.length+visualChecks.length})
   async function makePlan(){
     if(!report)return
     const s=report.delivery?.speech||{}
@@ -237,9 +254,12 @@ function Studio(){
                 </select></label></div></>}
           <div className="label">Analysis mode</div>
           <div className="tiers"><button disabled={!!busy} aria-pressed={tier==='free'} onClick={()=>setTier('free')}>Free</button>
-            <button disabled={!!busy} aria-pressed={tier==='standard'} onClick={()=>setTier('standard')}>Standard</button><span><LockKeyhole/>Advanced</span></div>
-          <small className="details"><Monitor/>{tier==='standard'?
-            'Review cost before Astra '+(practice?'coaching':'extraction and verification')+(hasKey?'':' · Key required'):
+            <button disabled={!!busy} aria-pressed={tier==='standard'} onClick={()=>setTier('standard')}>Standard</button>
+            <button disabled={!!busy} aria-pressed={tier==='advanced'} onClick={()=>setTier('advanced')}>Advanced</button></div>
+          <small className="details"><Monitor/>{tier==='advanced'?
+            'Standard text checks, plus approved excerpts of sound or frames for cross-checks'+(hasKey?'':' · Key required'):
+            tier==='standard'?
+            'Review cost before Astra '+(practice?'coaching':'extraction and verification')+' · No audio or video sent'+(hasKey?'':' · Key required'):
             (!practice?'Manual fact check · Optional Tavily search':offlineSpeech?'Offline transcription · No API key':'Local checks · Manual transcript')}</small>
           <label><input type="checkbox" disabled={!!busy} checked={!visual} onChange={e=>setVisual(!e.target.checked)}/>Audio-only analysis · skip picture and face measurements</label>
           {visual&&!hasVision&&<small className="details"><ScanLine/>Face measurements need the local vision model. Picture quality still runs.</small>}
@@ -251,17 +271,21 @@ function Studio(){
         </section>}
       </div>
       {report&&<>
-        <div className="tabs" role="tablist" aria-label="Report sections">{TABS[practice?'practice':'political'].map(([id,label])=>
+        <div className="tabs" role="tablist" aria-label="Report sections">{tabs.map(([id,label])=>
           <button key={id} role="tab" id={'tab-'+id} aria-selected={tab===id} aria-controls={'panel-'+id} tabIndex={tab===id?0:-1}
             onClick={()=>setTab(id)} onKeyDown={e=>{
-              const list=TABS[practice?'practice':'political'].map(x=>x[0]);const at=list.indexOf(tab)
+              const list=tabs.map(x=>x[0]);const at=list.indexOf(tab)
               const next=e.key==='ArrowRight'?list[(at+1)%list.length]:e.key==='ArrowLeft'?list[(at-1+list.length)%list.length]:null
               if(next){e.preventDefault();setTab(next);document.getElementById('tab-'+next)?.focus()}}}>{label}</button>)}</div>
-        {TABS[practice?'practice':'political'].map(([id])=><div key={id} role="tabpanel" id={'panel-'+id} aria-labelledby={'tab-'+id} hidden={tab!==id}>
+        {tabs.map(([id])=><div key={id} role="tabpanel" id={'panel-'+id} aria-labelledby={'tab-'+id} hidden={tab!==id}>
           {id==='overview'&&(practice?<PracticeOverview {...{question,work,points,retry,go,previous,catalog,plan,makePlan,planNote}} delivery={report.delivery} current={current!}/>:
             <PoliticalOverview state={political} {...{quotes,points,go}} delivery={report.delivery}/>)}
           {id==='coach'&&work&&<Interview {...{report,session,work,setWork,retry,maximum,seek,catalog}} points={points.filter(p=>p.key==='q').map(p=>p.point)} busy={coaching} setBusy={setCoaching}/>}
-          {id==='claims'&&session&&<Political {...{report,session,maximum,seek}} busy={coaching} setBusy={setCoaching} save={setPolitical as (d:unknown)=>void}/>}
+          {id==='claims'&&session&&<Political {...{report,session,maximum,seek}} busy={coaching} setBusy={setCoaching} save={setPolitical as (d:unknown)=>void} correction={correction}/>}
+          {id==='visual'&&<VisualCheck {...{report,session,file,url,now,seek,maximum}} busy={coaching} setBusy={setCoaching}
+            claims={(political?.claims||[]).map(c=>({id:c.id,quote:c.quote,occurrences:c.occurrences}))} records={visualChecks} setRecords={setVisualChecks}/>}
+          {id==='cross'&&session&&file&&<CrossCheck {...{report,session,file,url,now,seek,maximum}} busy={coaching} setBusy={setCoaching}
+            reviewed={reviewedText} items={cross} setItems={setCross} apply={applyCorrection}/>}
           {id==='relevance'&&<AnswerRelevance {...{questions,responses,points,setPoints,proposals,seek}} political={!practice}/>}
           {id==='words'&&session&&<SpeakerWords {...{session,quotes,setQuotes,seek}} turns={political?.turns||[]} ready={!!political?.confirmed}
             speaker={political?.metadata.speaker||''} language={report.profile.language} delivery={report.delivery} showDelivery={t=>{go('delivery');seek(t)}}/>}
@@ -293,7 +317,7 @@ function Studio(){
       <p>2. Preview it, confirm permission and run the local checks. FFmpeg reads the picture and sound on this computer.</p>
       <p>3. Review recording quality and the delivery timeline. Each signal is compared only with the rest of the same recording.</p>
       <p>4. Replay any marker or export the report before closing this tab. Temporary media is removed after processing.</p>
-      <small>Standard requests require approval after transcript review. Political review and Standard interview jobs expire after 30 minutes of inactivity. Delivery measurements and quiet intervals do not establish honesty, stress or mental state.</small>
+      <small>Standard and Advanced requests require approval after transcript review. Standard sends only reviewed text. Advanced can also send one approved excerpt at a time: up to 30 seconds of sound and/or up to 12 still frames, cut on this device. Political review and Standard interview jobs expire after 30 minutes of inactivity. Delivery measurements and quiet intervals do not establish honesty, stress or mental state.</small>
     </dialog>
   </>
 }

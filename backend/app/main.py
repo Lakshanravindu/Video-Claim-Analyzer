@@ -18,7 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / "backend/.env")
-from . import lang, plan, presets, media, search, speech, coaching, facts, claims, pipeline, vision, schemas, coverage, quotes
+from . import advanced, lang, plan, presets, media, search, speech, coaching, facts, claims, pipeline, vision, schemas, coverage, quotes
 
 TTL = int(os.getenv("JOB_TTL_MINUTES", "30")) * 60
 TEMP = ROOT / ".cache" / "jobs"
@@ -84,6 +84,7 @@ app.include_router(schemas.router)
 app.include_router(coverage.router)
 app.include_router(presets.router)
 app.include_router(plan.router)
+app.include_router(advanced.router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
 
 
@@ -109,7 +110,7 @@ async def local_only(request: Request, call_next):
 def health():
     return {"status":"ok", "max_seconds":media.MAX_SECONDS, "max_bytes":media.MAX_BYTES,
             "speech":speech.available(), "astra":coaching.configured(),
-            "max_cents":coaching.MAX_CENTS, "phase":7, "pose":vision.pose_available(), "vision":vision.available(), "schema_version":schemas.SCHEMA_VERSION,
+            "max_cents":coaching.MAX_CENTS, "phase":8, "pose":vision.pose_available(), "vision":vision.available(), "schema_version":schemas.SCHEMA_VERSION,
             "languages":list(lang.LANGUAGES), "validation":lang.VALIDATION}
 
 
@@ -159,7 +160,7 @@ async def process(job, folder, path, mode, question, tier, profile, transcript, 
 @app.post("/api/jobs", status_code=202)
 async def upload(file: UploadFile, consent: bool = Form(...),
                  mode: Literal["practice", "political"] = Form(...),
-                 tier: Literal["free","standard"] = Form("free"),
+                 tier: Literal["free","standard","advanced"] = Form("free"),
                  question: str = Form("",max_length=1000), transcript: bool = Form(False),
                  role: str = Form("",max_length=120), level: str = Form("",max_length=40),
                  kind: Literal["general","behavioral","technical"] = Form("general"),
@@ -168,8 +169,8 @@ async def upload(file: UploadFile, consent: bool = Form(...),
                  language: Literal["auto","en","si","mixed"] = Form("auto"),
                  reply_language: Literal["auto","en","si"] = Form("auto"), visual: bool = Form(True)):
     expire()
-    if tier == "standard" and mode=="practice" and not question.strip():
-        raise HTTPException(422, "Standard coaching requires an interview question.")
+    if tier != "free" and mode=="practice" and not question.strip():
+        raise HTTPException(422, "Standard and Advanced coaching require a question or prompt.")
     profile = dict(role=role, level=level, kind=kind, preset=preset, target_seconds=target, language=language,
                    reply_language=reply_language)
     if not consent:
@@ -181,6 +182,9 @@ async def upload(file: UploadFile, consent: bool = Form(...),
     if len(jobs) >= 20 or any(j.status == "processing" for j in jobs.values()):
         raise HTTPException(429, "Local processor busy. Please retry shortly.")
     key, job = secrets.token_urlsafe(24), Job()
+    if tier == "advanced":
+        # Coaching or extraction, verification and up to three approved excerpt reads.
+        job.ledger.max_calls = advanced_calls()
     jobs[key] = job
     folder = None
     try:
@@ -222,10 +226,21 @@ async def results(key: str, request: Request):
     return job.result
 
 
+def advanced_calls():
+    return 5
+
+
 def standard(key, request):
     job = authorized(key, request)
-    if not job.result or job.result["tier"] != "standard" or job.result["mode"] != "practice":
-        raise HTTPException(403, "Standard interview required.")
+    if not job.result or job.result["tier"] == "free" or job.result["mode"] != "practice":
+        raise HTTPException(403, "Standard or Advanced practice required.")
+    return job
+
+
+def media_job(key, request):
+    job = authorized(key, request)
+    if not job.result or job.result["tier"] != "advanced":
+        raise HTTPException(403, "Media excerpts need the Advanced mode. Standard never sends audio or video.")
     return job
 
 
@@ -243,7 +258,7 @@ async def coach(key: str, request: Request, body: coaching.Approval):
 
 def political(key, request, paid=False):
     job = authorized(key, request)
-    if not job.result or job.result["mode"]!="political" or (paid and job.result["tier"]!="standard"):
+    if not job.result or job.result["mode"]!="political" or (paid and job.result["tier"]=="free"):
         raise HTTPException(403, "Choose the appropriate political review mode.")
     return job
 
@@ -284,6 +299,21 @@ async def fact_estimate(key:str, request:Request, stage:Literal["extract","verif
 @app.post("/api/jobs/{key}/facts/{stage}/confirm")
 async def fact_confirm(key:str, request:Request, stage:Literal["extract","verify"], body:coaching.Approval):
     return await political(key, request, True).ledger.confirm(body,stage)
+
+
+@app.post("/api/jobs/{key}/excerpts")
+async def excerpt_preview(key:str, request:Request, body:advanced.Excerpt):
+    return advanced.preview(media_job(key, request), body)
+
+
+@app.post("/api/jobs/{key}/excerpts/confirm")
+async def excerpt_confirm(key:str, request:Request, body:advanced.ExcerptApproval):
+    return await advanced.confirm(media_job(key, request), body)
+
+
+@app.post("/api/jobs/{key}/corrections")
+async def correction(key:str, request:Request, body:advanced.Decision):
+    return advanced.decide(media_job(key, request), body)
 
 
 @app.delete("/api/jobs/{key}", status_code=204)

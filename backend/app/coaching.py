@@ -189,6 +189,8 @@ class Ledger:
     attempts: int = 0
     pending: tuple | None = None
     running: bool = False
+    max_calls: int = MAX_CALLS
+    scope: tuple | None = None  # Advanced: (quote id, digest, excerpt bounds) for the pending media quote
     cache: dict = field(default_factory=dict)
 
     def totals(self):
@@ -200,20 +202,22 @@ class Ledger:
         return self.quote(request, body.limit_cents, "feedback",
                           lambda raw: grounded(raw, rows, points, weights_for(profile), profile.get("preset") or "interview"))
 
-    def quote(self, request, limit_cents, stage, validate):
+    def quote(self, request, limit_cents, stage, validate, media_chars=0, media_tokens=0):
         if self.running:
             raise HTTPException(409, "An analysis request is in progress.")
         encoded = json.dumps(request, ensure_ascii=False, sort_keys=True).encode()
         digest = hashlib.sha256(encoded).digest()
-        # Budget conservatively for UTF-8 byte fallback, schema and message framing.
-        input_bound = len(encoded)+1024
-        if input_bound > 45000:
+        # Budget conservatively for UTF-8 byte fallback, schema and message framing. Media data URLs
+        # are priced by their reserved token count instead of their base64 length.
+        text = len(encoded) - media_chars
+        input_bound = text + 1024 + media_tokens
+        if text + 1024 > 45000:
             raise HTTPException(422, "Select shorter excerpts.")
         cached = digest in self.cache
         limit = min(limit_cents, MAX_CENTS)*UNIT//100
         reserve = 0 if cached else input_bound*100 + request["max_output_tokens"]*400
-        estimate = 0 if cached else min(reserve, (len(encoded)//3)*80 + 1100*400)
-        allowed = cached or (not self.held and self.attempts < MAX_CALLS
+        estimate = 0 if cached else min(reserve, (text//3)*80 + (media_tokens//2)*80 + 1100*400)
+        allowed = cached or (not self.held and self.attempts < self.max_calls
                              and self.spent+reserve <= limit)
         ref = secrets.token_urlsafe(20)
         self.pending = (ref, time.monotonic()+300, digest, request, stage, validate, reserve) if allowed else None

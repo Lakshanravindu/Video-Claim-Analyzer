@@ -2,7 +2,7 @@
 
 Practice an interview on your own or check a public statement against its sources.
 
-**Status** — Phase 4 adds delivery analysis to both workflows: recording quality checks, pace, pauses, fillers, repetition, pitch, level, optional face and head measurements, and within-recording change markers on a shared timeline. Political review (Phase 3) checks stated arithmetic, cited verdicts and earlier statements. Pose and gesture tracking and Advanced audio/video analysis remain planned. See the [v1.1 specification](docs/SpeakLens_AI_Technical_Doc.md).
+**Status** — All eight phases of the [v1.1 specification](docs/SpeakLens_AI_Technical_Doc.md) are implemented: interview and speaking practice with eight presets, political statement review with cited verdicts, delivery, face and upper-body measurements, Sinhala and mixed-language support, PDF and JSON reports, and the Advanced mode for approved audio/video excerpts. Sinhala measurements, gesture and nod thresholds stay labeled provisional until they are validated.
 
 ## Quick start
 
@@ -62,6 +62,15 @@ Choose **Speech language** (Auto, English, සිංහල or සිංහල + 
 
 None of these Sinhala measurements is validated yet. The app labels them accordingly until a native-speaker benchmark passes. To summarize collected notes run `.venv\Scripts\python.exe backend/validate_language.py <folder> --markdown results.md`. It reports word and character error rates, filler precision and recall, and number accuracy by language, counting only native reviewers. It compares the results with the provisional thresholds in backend/validation/thresholds.json. Meeting a threshold enables nothing automatically. Change `VALIDATION` in backend/app/lang.py only after the team agrees the thresholds and reviews the results.
 
+## Advanced: approved excerpts, corrections and visual checks
+
+Choose **Advanced** before uploading. Everything in Standard still works, and two tabs are added.
+
+- **Cross-check.** Pick an interval of up to 30 seconds, for example from the uncertain numbers, names and negations listed under Language check. Give permission separately for its sound and its still frames (1–12). The browser cuts the excerpt from your local file: frames as JPEG at most 768 pixels wide, sound as mono 16 kHz WAV. **Prepare excerpt** shows exactly what would be sent, then **Estimate cost** and a checkbox approve it once. The server rejects frames or sound outside the approved interval or tracks, and an approval cannot be replayed or reused for different content. The full recording is never sent.
+- **Corrections.** Astra's suggestions appear beside the original recognition with their interval, source (spoken words, on-screen text or caption) and reason. Nothing changes until you accept one. Rejected or unclear suggestions keep the original. An accepted correction updates the reviewed transcript, keeps the original recognition and timing, resets claims quoting that passage to pending, recomputes stated arithmetic, and withholds earlier coaching from the report until you request it again.
+- **Visual check** (Political, every mode). Match a claim to a chart, slide, document or caption: note the frame time, labels, printed values, units and period, then confirm that units are visible, axes are complete, labels are readable and the series matches. Anything unconfirmed gives *inconclusive*. The comparison is local, for example 8% to 6% is a fall of 2 percentage points or 25% relative, which conflicts with a spoken “50% reduction”. In Advanced, Astra can read frames around that time and propose the fields for you to check. The slide itself may still be wrong, and the result never changes the claim's verdict.
+- **Cost controls.** Excerpts share the per-upload limit (default 30 cents) and a cap of five Astra requests per Advanced upload. The reservation counts the text, a fixed allowance per frame and per second of sound, and the maximum output. Identical excerpts reuse the saved reading at no cost.
+
 ## Practice plans, comparing attempts and PDF
 
 - **Practice plan.** Under **Overview**, select **Make a plan from this attempt**. Up to four steps come from your answer-relevance marks, the self-review checklist, the time target, and English pace, fillers, pauses and repeats. Each step names its reason. Standard coaching can add Astra's own plan, labeled as such. The plan is not a score.
@@ -81,17 +90,17 @@ Both workflows show observable changes in speech and movement separately from fa
 
 ## What will it cost?
 
-| Capability | Planned service | Key and cost |
+| Capability | Service | Key and cost |
 | --- | --- | --- |
 | Recording, transcription and measurements | Browser, FFmpeg, faster-whisper, MediaPipe and local audio libraries | No service key or API charge |
-| AI questions, coaching and claim analysis | [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) | Your own OpenAI API key, billed by usage |
+| AI coaching, claim analysis and excerpt readings | [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) | Your own OpenAI API key, billed by usage |
 | Public evidence lookup | [Tavily Basic Search](https://docs.tavily.com/documentation/api-credits) | Optional personal key, free quota only |
 
-Planned processing modes differ by workflow.
+Processing modes differ by workflow.
 
 - **Free** keeps recordings local and offers measurements and manual review.
 - **Standard** adds Astra interview coaching, claim extraction and proposed verdicts from passages you select.
-- **Advanced** is disabled until the media review phase.
+- **Advanced** adds the Standard text checks plus Astra readings of short excerpts you approve, one at a time. Audio is billed at about 20 input tokens per second; each still frame is reserved at 1,000 tokens because image sizing for gpt-6.3-astra is not published.
 
 Optional public search sends approved queries to Tavily. Keep pay-as-you-go disabled on the account. The review panel reuses successful searches within one recording after normalizing case and whitespace. Rephrased claims are not automatically merged.
 

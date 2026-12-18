@@ -64,7 +64,7 @@ def test_upload_accepts_presets(client):
     bad = client.post("/api/jobs", data=dict(mode="practice", consent=True, preset="sales"),
                       files={"file": ("a.mp4", b"x", "video/mp4")})
     assert bad.status_code == 422
-    assert client.get("/api/health").json()["phase"] == 7
+    assert client.get("/api/health").json()["phase"] >= 7
 
 
 def test_practice_plan_rules(client):

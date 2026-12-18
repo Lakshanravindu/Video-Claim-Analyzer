@@ -62,11 +62,13 @@ function Numbers({save,session,quote}:{save:(formula:string)=>void;session:Sessi
   </details>
 }
 
-export function Political({report,session,seek,maximum,busy,setBusy,save}:{
+export type Correction={id:string;index:number;text:string;at:number}
+
+export function Political({report,session,seek,maximum,busy,setBusy,save,correction}:{
   report:Report;session:Session;seek:(t:number)=>void;maximum:number;busy:boolean;
-  setBusy:(b:boolean)=>void;save:(data:unknown)=>void
+  setBusy:(b:boolean)=>void;save:(data:unknown)=>void;correction?:Correction
 }){
-  const standard=report.tier==='standard'
+  const standard=report.tier!=='free'
   const [meta,setMeta]=useState(emptyMeta)
   const [turns,setTurns]=useState<Turn[]>(()=> (report.segments.length?report.segments:
     [{text:'',start_sec:0,end_sec:report.duration_sec}]).map(({text,start_sec,end_sec},index)=>({index,text,start_sec,end_sec,role:'omit'})))
@@ -122,6 +124,21 @@ export function Political({report,session,seek,maximum,busy,setBusy,save}:{
     save({metadata:meta,claims:exported,comparisons,arithmetic:arith.checks,confirmed,
       answers:extraction?.answers||[],turns,receipts,spent_usd:spent})
   },[meta,turns,claims,extraction,receipts,spent,contrasts,arith,confirmed,save])
+  useEffect(()=>{
+    // An accepted cross-check correction changes the reviewed wording. Claims quoting that passage
+    // lose their verdict, and stated calculations are recomputed from the corrected speaker turns.
+    if(!correction)return
+    const next=turns.map(t=>t.index===correction.index?{...t,text:correction.text}:t)
+    setTurns(next)
+    const note='Transcript corrected at '+time(correction.at)+' after review. Recheck sources and verdict.'
+    setClaims(list=>list.map(c=>c.occurrences.includes(correction.index)?
+      {...c,decision:undefined,status:outside(c.kind)?c.status:'pending',history:[...c.history,note]}:c))
+    setExtraction(e=>e&&{...e,answers:e.answers.filter(a=>a.response!==correction.index&&a.question!==correction.index)})
+    if(confirmed)submit(session,'numbers',{passages:next.filter(t=>t.role==='speaker'&&t.text.trim()).map(({index,text})=>({index,text}))})
+      .then(setArith).catch(()=>setMessage('Could not recalculate the stated figures. Confirm speaker turns again.'))
+    setMessage('Accepted correction applied. Dependent claims were reset to pending.')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[correction?.id])
   function add(t:Turn){
     reset()
     const existing=claims.findIndex(c=>normalize(c.proposition)===normalize(t.text))

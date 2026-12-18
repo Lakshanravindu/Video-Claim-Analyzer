@@ -91,3 +91,38 @@
 .ov-scroll{overflow-x:auto}
 .ov-scroll th small{display:block;font-weight:400;color:var(--muted)}
 .pc-audience{display:block;color:var(--muted);margin:2px 0 6px}
+.ax h2 svg,.ax summary svg{width:18px;height:18px;vertical-align:-3px}
+.ax-flags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.ax-flags small{width:100%;color:var(--muted)}
+.ax-flags button{border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:#fff;font-size:13px}
+.ax-flags button.on{border-color:#335be7;background:#eef2ff}
+.ax-interval label,.ax-form label{display:grid;gap:3px;font-size:13px;color:var(--muted)}
+.ax-interval input{width:90px}
+.ax-tracks{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:10px 0;display:grid;gap:6px}
+.ax-tracks legend{font-size:13px;color:var(--muted);padding:0 4px}
+.ax-tracks svg{width:15px;height:15px;vertical-align:-2px}
+.ax-send{margin:10px 0}
+.ax-preview{border:1px dashed #9fb2f5;border-radius:10px;padding:10px 12px;margin:8px 0;background:#fafbff}
+.ax-frames{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.ax-frames figure{margin:0;text-align:center}
+.ax-frames img{height:72px;border-radius:6px;border:1px solid var(--line)}
+.ax-frames figcaption{font-size:11px;color:var(--muted)}
+.ax-preview audio{width:100%;margin:6px 0}
+.ax-list{display:grid;gap:10px;margin:8px 0}
+.ax-item{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.ax-item .bar{gap:10px;flex-wrap:wrap}
+.ax-item .bar button svg{width:14px;height:14px}
+.ax-status{margin-left:auto;font-size:12px;text-transform:capitalize;padding:2px 8px;border-radius:999px;background:#f1f3f7}
+.ax-item.accepted .ax-status,.ax-item.consistent .ax-status{background:#e3f6ea;color:#17663a}
+.ax-item.rejected .ax-status{background:#f1f3f7;color:#4b5567}
+.ax-item.conflict .ax-status{background:#fdecec;color:#a12b2b}
+.ax-item.unclear .ax-status,.ax-item.inconclusive .ax-status{background:#fff5df;color:#83590b}
+.ax-compare{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0}
+.ax-compare>div{background:#f7f8fb;border-radius:8px;padding:6px 10px}
+.ax-compare p{margin:2px 0}
+.ax-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+.ax-form .pc-check{display:flex;align-items:center;gap:6px;color:inherit}
+.ax-read{margin:10px 0}
+.ax-proposal{background:#f5f8ff;border-radius:8px;padding:6px 10px}
+.ax-stale{background:#fff5df;border-radius:8px;padding:6px 10px}
+@media (max-width:640px){.ax-compare{grid-template-columns:1fr}}

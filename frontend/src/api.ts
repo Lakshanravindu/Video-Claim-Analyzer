@@ -54,7 +54,7 @@ export async function analyze(file:File, mode:string, question:string, signal:Ab
       if(state.status==='done'){
         const report=await read(await fetch(url+'/results',{headers,signal}))
         signal.throwIfAborted()
-        if(tier==='standard'||mode==='political'){keep({url,headers});retained=true}
+        if(tier!=='free'||mode==='political'){keep({url,headers});retained=true}
         return report
       }
       if(state.stage) progress(state.stage)

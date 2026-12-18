@@ -69,6 +69,12 @@ export function reportHtml(r:T.Report,opts:{presetName?:string}={}):string{
     out.push(section("Speaker's own words",r.speaker_quotes.length?list(r.speaker_quotes.map(q=>`${at(q)} · “${text(q.original)}”${q.translation?` <small>(${text(q.translation.text)})</small>`:''}<br><small>${text(q.context)}${q.event_time?' · refers to '+text(q.event_time):''}</small>`)):
       '<p>No direct statement about feelings found in this clip.</p>'))
   }
+  if(r.cross_checks.length)out.push(section('Audio and video cross-check',`<table><thead><tr><th>Interval</th><th>Original recognition</th><th>Suggested</th><th>Review</th><th>Reason</th></tr></thead><tbody>${
+    r.cross_checks.map(c=>`<tr><td>${at(c)}<br><small>${esc(c.tracks.join(', '))}</small></td><td>${text(c.original)}</td><td>${text(c.suggested)}</td><td>${esc(c.review)}</td><td>${text(c.reason)}</td></tr>`).join('')}</tbody></table>
+    <small>Only reviewer-accepted suggestions change the reviewed transcript. A second model reading is not independent evidence.</small>`))
+  if(r.visual_checks.length)out.push(section('Visual claim checks',`<table><thead><tr><th>Claim</th><th>Frame</th><th>Values</th><th>Units · period</th><th>Calculation</th><th>Result</th></tr></thead><tbody>${
+    r.visual_checks.map(v=>`<tr><td>${esc(v.claim_id)}</td><td>${clock(v.frame_sec)}</td><td>${text(v.values.join(', '))}<br><small>${text(v.labels.join(', '))}</small></td><td>${text(v.units)} · ${text(v.period)}</td><td>${text(v.calculation)}</td><td>${esc(v.match)}</td></tr>`).join('')}</tbody></table>
+    <small>Compares the statement with the slide only. The slide itself may be wrong. Separate from the claim's verdict.</small>`))
   out.push(section('Measurements',`<table><thead><tr><th>Measure</th><th>Value</th><th>Unit</th><th>Coverage</th><th>Notes</th></tr></thead><tbody>${
     r.metrics.map(m=>`<tr><td>${esc(m.metric.replaceAll('_',' '))}</td><td>${num(m.value)}</td><td>${esc(m.unit)}</td><td>${Math.round(m.coverage*100)}%</td><td>${esc(m.warnings.join('; '))}</td></tr>`).join('')}</tbody></table>`))
   if(r.quality.length)out.push(section('Recording quality',`<table><tbody>${r.quality.map(q=>`<tr><td>${esc(q.metric.replace('quality.',''))}</td><td>${num(q.value)} ${esc(q.unit)}</td><td>${esc(q.warnings.filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table>`))

@@ -264,8 +264,14 @@ def political(key, request, paid=False):
 
 
 @app.post("/api/jobs/{key}/evidence")
-async def evidence(key:str, request:Request, body:search.SearchRequest):
-    return await political(key, request).evidence.lookup(body)
+async def evidence(key:str, request:Request, body:facts.EvidenceRequest):
+    store = political(key, request).evidence
+    # The proposition is for local comparison only. Send only the approved public query.
+    result = await store.lookup(search.SearchRequest(**body.model_dump(exclude={"proposition"})))
+    return {**result, "results": [
+        {**page, "overlap": claims.compare_passage(body.proposition, page["excerpt"])}
+        for page in result["results"]
+    ]}
 
 
 @app.post("/api/jobs/{key}/calculate")
@@ -292,12 +298,12 @@ async def manual_verdict(key:str, request:Request, body:facts.ManualVerdict):
 
 
 @app.post("/api/jobs/{key}/facts/{stage}/estimate")
-async def fact_estimate(key:str, request:Request, stage:Literal["extract","verify"], body:facts.RequestBody):
+async def fact_estimate(key:str, request:Request, stage:Literal["extract","verify","style"], body:facts.RequestBody):
     return facts.preview(political(key, request, True),stage,body)
 
 
 @app.post("/api/jobs/{key}/facts/{stage}/confirm")
-async def fact_confirm(key:str, request:Request, stage:Literal["extract","verify"], body:coaching.Approval):
+async def fact_confirm(key:str, request:Request, stage:Literal["extract","verify","style"], body:coaching.Approval):
     return await political(key, request, True).ledger.confirm(body,stage)
 
 

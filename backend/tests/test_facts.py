@@ -205,3 +205,13 @@ def test_outdated_needs_dated_conflict():
     from datetime import date
     row=facts.parse_assessments(json.dumps(raw),pages_,date(2024,1,1))[0]
     assert row["verdict"]=="outdated" and row["citations"][0]["timing"]=="before_event"
+
+
+def test_local_figure_overlap_is_recomputed_for_cached_queries(client, provider):
+    query = dict(query="annual cost", consent=True)
+    first = client.post(BASE+"/evidence", json=dict(**query, proposition="Costs reached 80 million.")).json()
+    assert first["results"][0]["overlap"]["matched"] == ["80 million"]
+    assert first["results"][1]["overlap"] is None
+    second = client.post(BASE+"/evidence", json=dict(**query, proposition="Costs reached 70 million.")).json()
+    assert second["cached"] and second["results"][0]["overlap"]["absent"] == ["70 million"]
+    assert len(provider) == 1 and "proposition" not in provider[0]

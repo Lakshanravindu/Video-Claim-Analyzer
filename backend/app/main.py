@@ -256,15 +256,23 @@ async def coach(key: str, request: Request, body: coaching.Approval):
     return await job.ledger.confirm(body)
 
 
+def scoring(key, request):
+    """AI report cards need Standard or Advanced, in either workflow."""
+    job = authorized(key, request)
+    if not job.result or job.result["tier"] == "free":
+        raise HTTPException(403, "AI scores need Standard or Advanced mode.")
+    return job
+
+
 @app.post("/api/jobs/{key}/scorecard/estimate")
 async def scorecard_estimate(key: str, request: Request, body: scorecard.Request):
-    job = standard(key, request)
+    job = scoring(key, request)
     return scorecard.preview(job.ledger, job.result, body)
 
 
 @app.post("/api/jobs/{key}/scorecard")
 async def scorecard_confirm(key: str, request: Request, body: coaching.Approval):
-    job = standard(key, request)
+    job = scoring(key, request)
     return await job.ledger.confirm(body, stage="scorecard")
 
 

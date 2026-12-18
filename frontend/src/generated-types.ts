@@ -156,6 +156,7 @@ export type PoliticalReport = {
   limitations: string[]
   mode: "political"
   claims: Claim[]
+  scorecard?: Scorecard | null
   comparisons: Comparison[]
   speaker_quotes: SpeakerQuote[]
 }

@@ -339,6 +339,7 @@ class PracticeReport(Base):
 class PoliticalReport(Base):
     mode: Literal["political"]
     claims: list[Claim] = Field(max_length=20)
+    scorecard: Scorecard | None = None
     comparisons: list[Comparison] = Field(max_length=20)
     speaker_quotes: list[SpeakerQuote] = Field(max_length=40)
 

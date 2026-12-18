@@ -26,7 +26,7 @@ type Span={start_sec:number;end_sec:number}
 type Win=Span&{value:number|null;coverage:number}
 
 let shared:Promise<FaceLandmarker>|null=null
-function landmarker(){
+export function landmarker(){
   shared??=FaceLandmarker.createFromOptions({wasmLoaderPath,wasmBinaryPath},{
     baseOptions:{modelAssetPath:'/api/vision/face-model',delegate:'CPU'},runningMode:'VIDEO',numFaces:3,minFaceDetectionConfidence:.35,
     outputFacialTransformationMatrixes:true,outputFaceBlendshapes:true})
@@ -35,7 +35,7 @@ function landmarker(){
 }
 
 /** Head yaw in degrees from the 4x4 transformation matrix (column-major), as on the server. */
-function yawOf(data:number[]|undefined){
+export function yawOf(data:number[]|undefined){
   if(!data||data.length<16)return null
   const r20=data[2]
   return Math.asin(Math.max(-1,Math.min(1,-r20)))*180/Math.PI

@@ -1,0 +1,12 @@
+.cue-stage{position:relative;width:100%;max-width:640px}
+.cue-stage[hidden]{display:none}
+.cue-stage video{width:100%;border-radius:12px;display:block;background:#0f172a}
+.cue-pill{position:absolute;left:0;right:0;top:12px;display:flex;justify-content:center;pointer-events:none}
+.cue-pill span{display:flex;gap:8px;align-items:center;background:rgba(15,23,42,.82);color:#fff;font-weight:600;font-size:17px;padding:8px 16px;border-radius:999px;animation:cue-in .25s ease-out}
+.cue-pill svg{width:20px;height:20px;color:#fbbf24}
+@keyframes cue-in{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
+.cue-strip{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;font-size:14px;color:#475569}
+.cue-strip span{display:flex;gap:6px;align-items:center}
+.cue-strip svg{width:16px;height:16px}
+.cue-strip small{color:#94a3b8}
+.cue-toggle{display:flex;gap:6px;align-items:center;font-size:14px;color:#475569}

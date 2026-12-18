@@ -269,3 +269,19 @@ def test_pitch_ignores_music_outside_speech():
     assert everything["pitch_range_hz"][1] > 300 and everything["pitch_scope"] == "all voiced sound"
     assert abs(speech_only["pitch_median_hz"] - 140) < 5 and speech_only["pitch_range_hz"][1] < 160
     assert speech_only["pitch_scope"] == "recognized speech"
+
+
+def test_pronunciation_limited_to_practice_audio():
+    job = make("advanced", "practice")
+    body = advanced.Excerpt(purpose="pronunciation", claim="welcome", start_sec=0,
+                            end_sec=2, tracks=["audio"], audio=wav(2), limit_cents=30)
+    quote = advanced.preview(job, body)
+    assert quote["stage"] == "excerpt-pronunciation"
+    request = advanced.build(job.result, body)[0]
+    assert "Private remark" not in str(request)
+    assert advanced.pronunciation(json.dumps(dict(result="uncertain", sound="x", exercise="x")))["sound"] == ""
+    for patch in [dict(end_sec=6), dict(tracks=["audio","video"], frames=[advanced.Frame(t=1, data=jpeg())])]:
+        with pytest.raises(advanced.HTTPException):
+            advanced.check(job.result, body.model_copy(update=patch))
+    with pytest.raises(advanced.HTTPException):
+        advanced.check(make("advanced").result, body)

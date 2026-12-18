@@ -1,3 +1,4 @@
+import {descriptions,moments} from './expressions'
 import {makeProfile} from './profile'
 import type {Assessment,StyleRating} from './assessment'
 import type * as T from './generated-types'
@@ -118,6 +119,19 @@ export function buildReport(o:{earlier?:T.ProfileSnapshot[];assessment?:Assessme
   const generated_at=new Date().toISOString()
   const answer_points=answerPoints(o.points,o.responses)
   const profile=o.assessment?makeProfile(raw,o.assessment,o.political,answer_points,o.earlier||[],generated_at,o.scorecard):null
+  if(profile){
+    const labels=descriptions(raw.profile.reply_language==='si'||(raw.profile.reply_language==='auto'&&raw.language_review?.language==='si'))
+    const seen=new Set<string>()
+    const selected=moments(d?.face?.movement).filter(x=>{
+      if(seen.has(x.kind)||x.start_sec>=raw.duration_sec)return false
+      seen.add(x.kind)
+      return true
+    }).map(({kind,start_sec,end_sec})=>{
+      const {title,cues,note}=labels[kind]
+      return {start_sec,end_sec:Math.min(end_sec,raw.duration_sec),label:title,detail:cues+'. '+note}
+    })
+    profile.moments=[...selected,...profile.moments].slice(0,12).sort((a,b)=>a.start_sec-b.start_sec)
+  }
   const common={profile,schema_version:SCHEMA_VERSION as '1.1',measurement_version:d?.measurement_version||'none',
     generated_at,duration_sec:duration,tier:raw.tier as T.Report['tier'],
     answer_points,cross_checks:cross,visual_checks:visual,skipped_checks:skipped,

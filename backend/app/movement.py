@@ -10,6 +10,8 @@ SIGNALS = {
     "eye_closure": ("Eyelid closure", "eyeBlink", .09),
     "eye_narrow": ("Eye narrowing", "eyeSquint", .15),
     "eye_wide": ("Eye widening", "eyeWide", .12),
+    "inner_brow": ("Inner brow lift", "browInnerUp", .15),
+    "lip_down": ("Mouth corners down", "mouthFrown", .15),
     "brow_raise": ("Outer brow raise", "browOuterUp", .15),
     "brow_lower": ("Brow lowering", "browDown", .15),
     "lip_press": ("Lip press", "mouthPress", .12),

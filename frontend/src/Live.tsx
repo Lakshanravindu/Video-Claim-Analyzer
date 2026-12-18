@@ -191,6 +191,7 @@ export function FaceOverlay({video,enabled,labels,movement,onFace,onStatus}:{vid
     const sample=document.createElement('canvas')
     sample.width=sample.height=12
     const light=sample.getContext('2d',{willReadFrequently:true})
+    let lastGaze=""
     let multiAt=-Infinity
     const eyelids=new EyelidTracker()
     const invalidate=()=>{last=-1;lastReport=-Infinity;multiAt=-Infinity;eyelids.release()}
@@ -265,7 +266,9 @@ export function FaceOverlay({video,enabled,labels,movement,onFace,onStatus}:{vid
         g.fillStyle='#335be7';g.beginPath();g.roundRect(tx,ty,tw,22,6);g.fill()
         g.fillStyle='#fff';g.fillText(tag,tx+7,ty+15)
       })
-      if(now-lastReport>=160||v.paused){
+      // Keep brief eyelid and gaze changes in sync with the on-video measurement label.
+      if(now-lastReport>=160||v.paused||reading.gaze!==lastGaze||rechecking){
+        lastGaze=rechecking?"":reading.gaze
         lastReport=now
         onFace(rechecking?
           {...reading,points:0,quality:'Rechecking',shapes:{},yaw:null,pitch:null,roll:null,gaze:'Unavailable',eyelid:null,signals:{}}:reading)

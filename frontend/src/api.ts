@@ -31,7 +31,7 @@ export interface LanguageReview {
 
 export async function analyze(file:File, mode:string, question:string, signal:AbortSignal,
                               progress:(message:string)=>void, profile:Profile,tier:string,
-                              keep:(s:Session)=>void, visual=true): Promise<Report> {
+                              keep:(s:Session)=>void, visual=true, onPartial:(parts:any[])=>void=()=>{}): Promise<Report> {
   const data = new FormData()
   Object.entries({file,mode,question,consent:"true",tier,transcript:"true",visual:String(visual),...profile}).forEach(([k,v])=>data.append(k,v))
   const read = async(response:Response)=>{
@@ -44,12 +44,13 @@ export async function analyze(file:File, mode:string, question:string, signal:Ab
   const {job_id,token} = await read(await fetch('/api/jobs',{method:'POST',body:data}))
   const url='/api/jobs/'+job_id
   const headers={Authorization:'Bearer '+token}
-  let retained=false
+  let retained=false,seen=0
   try {
     progress('Checking video and sound…')
     for(let attempt=0;attempt<900;attempt++){
       signal.throwIfAborted()
-      const state=await read(await fetch(url,{headers,signal}))
+      const state=await read(await fetch(url+'?since='+seen,{headers,signal}))
+      if(state.partial?.length){seen+=state.partial.length;onPartial(state.partial)}
       if(state.status==='failed'||state.status==='cancelled') throw Error((state.error||'Analysis stopped.')+(state.stage?' · Stage: '+state.stage.replace('…',''):''))
       if(state.status==='done'){
         const report=await read(await fetch(url+'/results',{headers,signal}))

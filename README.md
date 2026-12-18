@@ -72,6 +72,15 @@ The tabs below playback include **Technical details** for recording quality and 
 - **Local claim suggestions** identify figures, years, names and reporting phrases after speaker confirmation. Review the draft wording before adding it. If an earlier statement was supplied, the consistency panel can suggest related passages. Text and number overlap help locate evidence but cannot establish support. Each edited public query needs confirmation. Only retrieved page text can support a verdict. The **Evidence** row opens statement details and **Inspect** opens the corresponding claim and quotes. A reopened or edited claim loses its previous verdict.
 - Run the scoring tests with Node 22.12+ using `node --experimental-strip-types --test frontend/tests/assessment.test.mjs`. On Windows with MediaPipe installed, use `.venv\Scripts\python.exe -m pytest -q -s backend/tests` to avoid native logging issues with output capture.
 
+## Speech review
+
+Political statements open on **Speech review**, next to **Fact-check**, **Quotes**, **Transcript**, **Progress** and **Export**. Every other tab, and the face mesh, is behind **Measurement details**.
+
+- **While it analyses:** play the video straight away. The browser shows the voice level, an approximate pace and how often the face is turned to the camera. The text appears as each part finishes transcribing. Scores follow when the analysis is done.
+- **Live review:** while the video plays, the panel beside it shows gestures, pace, fillers and possibly unclear words so far. After scoring it also shows the delivery score so far and its graph. Each claim's verdict appears when the claim is spoken.
+- **Delivery scores (Standard):** after you confirm the speaker's turns in Fact-check, AI scores **Professional delivery**, **Body language** and **Message clarity** for those turns only. It lists strong and weak moments, each with a moment to replay. Eye contact is not scored, because speakers address the room. The scores never judge whether a claim is true, or a speaker's honesty, emotions or politics. You see the cost first, and the request sends only the speaker's text and the measurements.
+- The card also sums up the claim verdicts and the speaker's saved quotes.
+
 ## Political statement analysis
 
 1. Choose **Political statement**, upload an authorized public clip and confirm permission. Enter the speaker, recording date and any earlier statement. These details stay unverified.

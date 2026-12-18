@@ -8,6 +8,9 @@ import type {Report} from './api'
 
 export const CATEGORIES=[['eye_contact','Eye contact'],['body_language','Body language'],['voice','Voice & fluency'],['content','Answer content']] as const
 export type CategoryKey=typeof CATEGORIES[number][0]
+/** Speech review scores the same fields with speech names; eye contact is never scored for speeches. */
+export const SPEECH_CATEGORIES=[['voice','Professional delivery'],['body_language','Body language'],['content','Message clarity']] as const
+export const categoriesFor=(mode:string):readonly (readonly [CategoryKey,string])[]=>mode==='political'?SPEECH_CATEGORIES:CATEGORIES
 /** Same as UNCLEAR in backend/app/scorecard.py: recognizer confidence below this is a replay hint. */
 export const UNCLEAR=.4
 /** Same as COMMON in the backend: short function words often get low confidence without being unclear. */
@@ -63,9 +66,19 @@ export function measuresSoFar(report:Pick<Report,'delivery'|'segments'>,t:number
   const fillers=((speech?.fillers||[]) as Word[]).filter(f=>f.start_sec<=t).length
   return {eyeContact:facing.length>=3?facing.reduce((a,b)=>a+b,0)/facing.length:null,
     fillers,words:words.length,wpm:minutes>=.25?Math.round(words.length/minutes):null,
-    lookAways:((face?.away_spans||[]) as {start_sec:number}[]).filter(x=>x.start_sec<=t).length}
+    lookAways:((face?.away_spans||[]) as {start_sec:number}[]).filter(x=>x.start_sec<=t).length,
+    gestures:((d?.body?.gesture_spans||[]) as {start_sec:number}[]).filter(x=>x.start_sec<=t).length}
 }
 
 export const grade=(score:number|null)=>score==null?'—':score>=85?'Excellent':score>=70?'Good':score>=50?'Needs work':'Weak'
 export const tone=(score:number|null)=>score==null?'none':score>=70?'good':score>=50?'mid':'bad'
 export type {CardItem}
+
+export type Partial={start_sec:number;end_sec:number;text:string;fillers:{text:string;start_sec:number}[]}
+/** While the analysis runs: the caption at t, and how far the transcript has got. */
+export function captionAt(parts:Partial[],t:number){
+  const here=parts.find(p=>t>=p.start_sec&&t<p.end_sec+.5)
+  const reached=parts.length?parts[parts.length-1].end_sec:0
+  return {text:here?.text??null,reached,fillers:parts.flatMap(p=>p.fillers).filter(f=>f.start_sec<=t).length,
+    waiting:!here&&t>reached}
+}

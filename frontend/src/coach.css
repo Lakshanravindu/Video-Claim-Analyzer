@@ -56,3 +56,14 @@
 .lv.cc-live>.cc-get{display:flex;justify-content:center;gap:8px;border:1px solid #c7d2fe;border-radius:10px;padding:10px;color:var(--blue);font-weight:600;flex:none}
 .cc-measures,.cc-now,.cc-graph,.cc-bars,.cc-feed{flex:none}
 .cc-cats strong small{display:inline}
+.cc-feed .none{background:#f8fafc}.cc-feed .none svg{color:#64748b}
+/* Speech review */
+.sp-live{border-top:1px solid #e2e8f0;margin-top:14px;padding-top:12px;display:grid;gap:10px}
+.sp-live h3{display:flex;gap:6px;align-items:center;margin:0;font-size:15px}.sp-live h3 svg{width:16px;height:16px;color:#dc2626}
+.sp-live p{margin:0;color:#64748b;font-size:13px}.sp-live .cue-strip{justify-content:flex-start}
+.sp-caption{display:grid;gap:4px;min-height:48px;background:#f8fafc;border-radius:10px;padding:10px}
+.sp-caption q{font-size:15px;color:#0f172a}.sp-caption small{color:#64748b}
+.sp-verdicts{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.sp-verdicts span{display:flex;gap:6px;align-items:center;border-radius:999px;padding:4px 12px;background:#f1f5f9;font-size:13px}
+.sp-verdicts .good{background:#dcfce7}.sp-verdicts .bad{background:#fee2e2}.sp-verdicts .mid{background:#fef3c7}
+.cc-card>.outline{margin:4px 0 8px;justify-self:start;align-self:flex-start;width:auto}

@@ -15,6 +15,8 @@ import {SpeakingQuality,EvidenceSummary} from './AssessmentPanels'
 import {Political,type Correction} from './Political'
 import {FaceOverlay,LivePanel,FaceDetails,PlaybackDetails,type LiveFace} from './Live'
 import {LiveCoach,ReportCard} from './Coach'
+import {LiveWhileAnalyzing,SpeechExtras,claimMoments} from './Speech'
+import type {Partial} from './scorecard'
 import type {Scorecard} from './generated-types'
 import {CrossCheck,VisualCheck,type CrossItem,type VisualRecord} from './Advanced'
 import {DeliveryPanel} from './Delivery'
@@ -31,17 +33,11 @@ const STAGES=['Uploading locally…','Checking video and sound…','Transcribing
 const PRACTICE_MAIN=[['card','Report card'],['transcript','Transcript'],['star','Self-review'],['profile','Progress'],['export','Export']]
 const PRACTICE_DETAILS=[['speaking','Speaking quality'],['face','Face'],['voice','Voice'],['body','Body'],['delivery','Timeline'],
   ['coach','Answer coaching'],['relevance','Answer relevance'],['language','Language check'],['technical','Technical details']]
-const tabsFor=(practice:boolean,tier?:string,details=false)=>practice?[...PRACTICE_MAIN,
-  ...(details?[...PRACTICE_DETAILS,...(tier==='advanced'?[['cross','Cross-check']]:[])]:[])]:[
-  ['overview','Overview'],['profile','Profile'],['speaking','Speaking quality'],['face','Face'],['voice','Voice'],['body','Body'],['delivery','Timeline'],
-  ...(practice?[['coach','Coach']]:[['claims','Claims & sources'],['visual','Visual check']]),
-  ['relevance','Answer relevance'],
-  ...(!practice?[['words',"Speaker's own words"]]:[]),
-  ['transcript','Transcript'],['language','Language check'],
-  ...(practice?[['star','Self-review']]:[]),
-  ...(tier==='advanced'?[['cross','Cross-check']]:[]),
-  ['technical','Technical details'],['export','Export']
-]
+const SPEECH_MAIN=[['card','Speech review'],['claims','Fact-check'],['words','Quotes'],['transcript','Transcript'],['profile','Progress'],['export','Export']]
+const SPEECH_DETAILS=[['overview','Overview'],['speaking','Speaking quality'],['face','Face'],['voice','Voice'],['body','Body'],['delivery','Timeline'],
+  ['visual','Visual check'],['relevance','Answer relevance'],['language','Language check'],['technical','Technical details']]
+const tabsFor=(practice:boolean,tier?:string,details=false)=>[...(practice?PRACTICE_MAIN:SPEECH_MAIN),
+  ...(details?[...(practice?PRACTICE_DETAILS:SPEECH_DETAILS),...(tier==='advanced'?[['cross','Cross-check']]:[])]:[])]
 
 const clock=(time:number)=>Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0')
 
@@ -98,6 +94,7 @@ function Studio(){
   const [labelsOn,setLabelsOn]=useState(true)
   const [card,setCard]=useState<Scorecard>()
   const [details,setDetails]=useState(false)
+  const [parts,setParts]=useState<Partial[]>([])
   const [meshStatus,setMeshStatus]=useState('')
   const [liveFace,setLiveFace]=useState<LiveFace|null>(null)
   useEffect(()=>{if(online&&!catalog)loadCatalog().then(setCatalog).catch(()=>{})},[online,catalog])
@@ -131,15 +128,15 @@ function Studio(){
     if(!file||!checked||!ready||busy)return
     const c=new AbortController()
     controller.current=c
-    setError('')
+    setError('');setParts([])
     try{
       const result=await analyze(file,mode,practice?question:'',c.signal,m=>{setBusy(m);setStage(m)},
-        practice?profile:{...defaultProfile,language:profile.language,reply_language:profile.reply_language},tier,setSession,visual)
+        practice?profile:{...defaultProfile,language:profile.language,reply_language:profile.reply_language},tier,setSession,visual,p=>setParts(x=>[...x,...p]))
       if(!c.signal.aborted){
         if(result.delivery?.error){
           result.delivery={...result.delivery,quality:[],voice:{},speech:{},face:null,changes:[],change_notes:{},windows:{},series:{},skipped:[],warnings:[]}
         }
-        setReport(result);setWork(initialWork(result,Math.min(20,maximum)));setTab(result.mode==='practice'?'card':'overview')
+        setReport(result);setWork(initialWork(result,Math.min(20,maximum)));setTab('card')
         window.scrollTo(0,0)
       }
     }catch(e){
@@ -148,7 +145,8 @@ function Studio(){
   }
   useEffect(()=>{if(report)setDirty(true)},[report,work,political,notes,points,quotes,plan,cross,visualChecks,earlier,withTranscript])
   const tabs=tabsFor(practice,report?.tier,details)
-  useEffect(()=>{if(practice&&!details&&PRACTICE_DETAILS.some(([id])=>id===tab||tab==='cross'))setTab('card')},[practice,details,tab])
+  const moments=useMemo(()=>practice?undefined:claimMoments(political),[practice,political])
+  useEffect(()=>{if(!details&&(practice?PRACTICE_DETAILS:SPEECH_DETAILS).some(([id])=>id===tab||tab==='cross'))setTab('card')},[practice,details,tab])
   const reviewedText=(practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text))||report?.segments.map(x=>x.text)||[]
   function applyCorrection(segment:number,text:string,at:number){
     if(practice&&work){
@@ -219,8 +217,8 @@ function Studio(){
     </nav></header>
     <main>
       <div className="lv-heading"><div>
-      <h1>{report?(practice?'Interview report':'Statement review'):'New analysis'}</h1>
-      <p>{report?(practice?'Play your answer to watch your score build up. Every note links to its moment in the video.':'Review the transcript below, check figures and compare sources.'):'Choose a workflow, then add your video to get started.'}</p>
+      <h1>{report?(practice?'Interview report':'Speech review'):'New analysis'}</h1>
+      <p>{report?(practice?'Play your answer to watch your score build up. Every note links to its moment in the video.':'Play the speech to watch delivery and claim checks appear at their moments.'):'Choose a workflow, then add your video to get started.'}</p>
       </div>
       {report&&<div className="lv-actions">
         <button className="outline" disabled={coaching} onClick={()=>{setPrevious(undefined);choose();window.scrollTo(0,0)}}><RotateCcw/> New analysis</button>
@@ -251,7 +249,7 @@ function Studio(){
               else if(!v.videoWidth)setError('This file has no playable video.')
               else setReady(true)
             }} onError={()=>{setError('Your browser could not play this video. Try H.264 MP4.');setReady(false)}}/>
-            {report&&available&&<FaceOverlay video={player} enabled={meshOn&&(!practice||details)} labels={labelsOn} movement={report.delivery?.face?.movement} onFace={setLiveFace} onStatus={setMeshStatus}/>}</div>
+            {report&&available&&<FaceOverlay video={player} enabled={meshOn&&details} labels={labelsOn} movement={report.delivery?.face?.movement} onFace={setLiveFace} onStatus={setMeshStatus}/>}</div>
             {!report&&<div className="filename"><FileVideo/><span>{file.name}</span>{(file.size/1e6).toFixed(1)} MB</div>}</>:
           record?<Recorder onFile={choose}/>:<>
             <input hidden type="file" ref={input} accept=".mp4,.webm,.mov" onChange={e=>{choose(e.target.files?.[0]);e.target.value=''}}/>
@@ -266,7 +264,7 @@ function Studio(){
           {!report&&<div className="privacy"><ShieldCheck/>Your video and audio stay on this device.</div>}
           {!report&&practice&&record&&<p>{question}</p>}
         </section>
-        {report?(practice?<LiveCoach {...{report,now,playing,card,go}}/>:<LivePanel {...{report,now,playing,face,tracking,political,go}} assessment={assessment!}/>):<section>
+        {report?(practice||!details?<LiveCoach {...{report,now,playing,card,go}} extra={moments}/>:<LivePanel {...{report,now,playing,face,tracking,political,go}} assessment={assessment!}/>):<section>
           <h2>Analysis settings</h2>
           {practice&&!busy&&<ProfileInputs profile={profile} catalog={catalog} change={p=>{
             if(question===generate(profile,index,catalog)||question===generate(profile,index))setQuestion(generate(p,index,catalog))
@@ -298,7 +296,8 @@ function Studio(){
           <label><input type="checkbox" disabled={!!busy} checked={checked} onChange={e=>setChecked(e.target.checked)}/>I have permission to analyze this recording.</label>
           {busy?<><ol className="stages" aria-label="Processing stages">{STAGES.map((s,i)=><li key={s} className={i<step?'done':i===step?'now':''}>
               {i<step?<CircleCheck/>:i===step?<LoaderCircle/>:<Circle/>}{s.replace('…','')}{i===STAGES.length-1&&!visual?' (skipped)':''}</li>)}</ol>
-            <p role="status">{busy}</p><button className="again" onClick={()=>controller.current?.abort()}>Cancel</button></>:
+            <p role="status">{busy}</p><button className="again" onClick={()=>controller.current?.abort()}>Cancel</button>
+            {visual&&<LiveWhileAnalyzing video={player} {...{parts,now,playing}}/>}</>:
           <button className="primary" onClick={start} disabled={!ready||!checked||!online||(practice&&!question.trim())}><ScanLine/>Analyze video<ArrowRight/></button>}
         </section>}
       </div>
@@ -309,9 +308,11 @@ function Studio(){
               const list=tabs.map(x=>x[0]);const at=list.indexOf(tab)
               const next=e.key==='ArrowRight'?list[(at+1)%list.length]:e.key==='ArrowLeft'?list[(at-1+list.length)%list.length]:null
               if(next){e.preventDefault();setTab(next);document.getElementById('tab-'+next)?.focus()}}}>{label}</button>)}
-          {practice&&<label className="details-toggle"><input type="checkbox" checked={details} onChange={e=>setDetails(e.target.checked)}/>Measurement details</label>}</div>
+          {<label className="details-toggle"><input type="checkbox" checked={details} onChange={e=>setDetails(e.target.checked)}/>Measurement details</label>}</div>
         {tabs.map(([id])=><div key={id} role="tabpanel" id={'panel-'+id} aria-labelledby={'tab-'+id} hidden={tab!==id}>
-          {id==='card'&&<ReportCard {...{report,session,maximum,card,setCard,seek}} busy={coaching} setBusy={setCoaching}/>}
+          {id==='card'&&<ReportCard {...{report,session,maximum,card,setCard,seek,go}} busy={coaching} setBusy={setCoaching}
+            turns={practice?undefined:political?.confirmed?political.turns.filter(t=>t.role==='speaker').map(t=>t.index):null}>
+            {!practice&&<SpeechExtras {...{political,quotes,seek,go}}/>}</ReportCard>}
           {id==='profile'&&preview?.profile&&<ProfilePanel profile={preview.profile} seek={seek} go={go} setEarlier={setEarlier}/>}
           {id==='speaking'&&assessment&&<SpeakingQuality {...{assessment,go,seek,practice}} standard={report.tier!=='free'}/>}
           {id==='overview'&&!practice&&<EvidenceSummary {...{political,now,seek,go}}/>}

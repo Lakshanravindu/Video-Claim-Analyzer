@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {AudioLines,ArrowRight,Check,CircleHelp,CloudUpload,Download,FileText,FileVideo,Landmark,Mic,Monitor,RotateCcw,ShieldCheck,Video,X,LoaderCircle,Shuffle,ScanLine,Circle,CircleCheck} from 'lucide-react'
 import {analyze,post,release,type Report,type Session} from './api'
@@ -10,7 +10,10 @@ import {Recorder} from './Recorder'
 import {Review,type Notes} from './Review'
 import './style.css'
 import './dashboard.css'
+import {assess} from './assessment'
+import {SpeakingQuality,EvidenceSummary} from './AssessmentPanels'
 import {Political,type Correction} from './Political'
+import {FaceOverlay,LivePanel,FaceDetails,PlaybackDetails,type LiveFace} from './Live'
 import {CrossCheck,VisualCheck,type CrossItem,type VisualRecord} from './Advanced'
 import {DeliveryPanel} from './Delivery'
 import {AnswerRelevance,type Proposal,type Question} from './Coverage'
@@ -18,15 +21,20 @@ import {SpeakerWords} from './Quotes'
 import {Transcript,Waveform} from './Transcript'
 import {PracticeOverview,PoliticalOverview} from './Overview'
 import {attempt,buildReport,save,validate,type Attempt,type PointState,type PoliticalState,type Response} from './report'
-import type {SpeakerQuote} from './generated-types'
+import {ProfilePanel} from './ProfilePanel'
+import type {ProfileSnapshot,SpeakerQuote} from './generated-types'
 
 const STAGES=['Uploading locally…','Checking video and sound…','Transcribing speech on this computer…','Measuring voice and pauses…','Checking picture and face…']
-const TABS={practice:[['overview','Overview'],['coach','Coach'],['relevance','Answer relevance'],['delivery','Delivery'],['transcript','Transcript'],['language','Language check'],['star','Self-review'],['export','Export']],
-  political:[['overview','Overview'],['claims','Claims & sources'],['visual','Visual check'],['relevance','Answer relevance'],['words',"Speaker's own words"],['delivery','Delivery'],['transcript','Transcript'],['language','Language check'],['export','Export']]}
-const tabsFor=(practice:boolean,tier?:string)=>{
-  const list=TABS[practice?'practice':'political']
-  return tier==='advanced'?[...list.slice(0,-2),['cross','Cross-check'],...list.slice(-2)]:list
-}
+const tabsFor=(practice:boolean,tier?:string)=>[
+  ['overview','Overview'],['profile','Profile'],['speaking','Speaking quality'],['face','Face'],['voice','Voice'],['body','Body'],['delivery','Timeline'],
+  ...(practice?[['coach','Coach']]:[['claims','Claims & sources'],['visual','Visual check']]),
+  ['relevance','Answer relevance'],
+  ...(!practice?[['words',"Speaker's own words"]]:[]),
+  ['transcript','Transcript'],['language','Language check'],
+  ...(practice?[['star','Self-review']]:[]),
+  ...(tier==='advanced'?[['cross','Cross-check']]:[]),
+  ['technical','Technical details'],['export','Export']
+]
 
 const clock=(time:number)=>Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0')
 
@@ -42,11 +50,12 @@ function Studio(){
   const [question,setQuestion]=useState(generate(defaultProfile,0))
   const [tier,setTier]=useState('free')
   const [work,setWork]=useState<Work>()
+  const [earlier,setEarlier]=useState<ProfileSnapshot[]>([])
   const [previous,setPrevious]=useState<Attempt>()
   const [tab,setTab]=useState('overview')
   const [points,setPoints]=useState<PointState[]>([])
   const [quotes,setQuotes]=useState<SpeakerQuote[]>([])
-  const [withTranscript,setWithTranscript]=useState(true)
+  const [withTranscript,setWithTranscript]=useState(false)
   const [dirty,setDirty]=useState(false)
   const [exportNote,setExportNote]=useState('')
   const [stage,setStage]=useState('')
@@ -77,6 +86,10 @@ function Studio(){
   const [cross,setCross]=useState<CrossItem[]>([])
   const [visualChecks,setVisualChecks]=useState<VisualRecord[]>([])
   const [correction,setCorrection]=useState<Correction>()
+  const [playing,setPlaying]=useState(false)
+  const [meshOn,setMeshOn]=useState(true)
+  const [meshStatus,setMeshStatus]=useState('')
+  const [liveFace,setLiveFace]=useState<LiveFace|null>(null)
   useEffect(()=>{if(online&&!catalog)loadCatalog().then(setCatalog).catch(()=>{})},[online,catalog])
 
   useEffect(()=>{
@@ -96,8 +109,8 @@ function Studio(){
   },[file])
 
   function choose(next?:File){
-    setSession(undefined);setWork(undefined)
-    setNotes({});setPlan([]);setPlanNote('');setCross([]);setVisualChecks([]);setCorrection(undefined);setPolitical(undefined);setPoints([]);setQuotes([]);setTab('overview');setDirty(false);setExportNote('')
+    setSession(undefined);setWork(undefined);setEarlier([]);setWithTranscript(false)
+    setNotes({});setPlan([]);setPlanNote('');setNow(0);setMeshStatus('');setPlaying(false);setLiveFace(null);setCross([]);setVisualChecks([]);setCorrection(undefined);setPolitical(undefined);setPoints([]);setQuotes([]);setTab('overview');setDirty(false);setExportNote('')
     setError('');setReady(false);setChecked(false);setReport(undefined);setFile(undefined)
     if(!next)return
     if(!/\.(mp4|mov|webm)$/i.test(next.name))return setError('Choose an MP4, MOV or WebM video.')
@@ -113,6 +126,9 @@ function Studio(){
       const result=await analyze(file,mode,practice?question:'',c.signal,m=>{setBusy(m);setStage(m)},
         practice?profile:{...defaultProfile,language:profile.language,reply_language:profile.reply_language},tier,setSession,visual)
       if(!c.signal.aborted){
+        if(result.delivery?.error){
+          result.delivery={...result.delivery,quality:[],voice:{},speech:{},face:null,changes:[],change_notes:{},windows:{},series:{},skipped:[],warnings:[]}
+        }
         setReport(result);setWork(initialWork(result,Math.min(20,maximum)))
         window.scrollTo(0,0)
       }
@@ -120,7 +136,7 @@ function Studio(){
       if(!c.signal.aborted)setError(e instanceof Error?e.message:'Analysis failed.')
     }finally{setBusy('');controller.current=null}
   }
-  useEffect(()=>{if(report)setDirty(true)},[report,work,political,notes,points,quotes,plan,cross,visualChecks])
+  useEffect(()=>{if(report)setDirty(true)},[report,work,political,notes,points,quotes,plan,cross,visualChecks,earlier,withTranscript])
   const tabs=tabsFor(practice,report?.tier)
   const reviewedText=(practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text))||report?.segments.map(x=>x.text)||[]
   function applyCorrection(segment:number,text:string,at:number){
@@ -145,7 +161,8 @@ function Studio(){
   const items=checklistFor(catalog,report?.profile.preset||profile.preset,report?.profile.kind||profile.kind)
   const reviewTitle=(report?.profile.preset||profile.preset)==='interview'&&(report?.profile.kind||profile.kind)==='behavioral'?'STAR self-review':
     presetName(catalog,report?.profile.preset||profile.preset)+' self-review'
-  const built=()=>report&&buildReport({raw:report,mode,question,work,star:notes.steps||[],political,points,responses,quotes,
+  const assessment=useMemo(()=>report?assess(report,political,work):undefined,[report,political,work])
+  const built=()=>report&&buildReport({raw:report,assessment,earlier,mode,question,work,star:notes.steps||[],political,points,responses,quotes,
     includeTranscript:withTranscript,checklist:items.map(([label])=>label),plan,cross,visual:visualChecks,
     reads:cross.length+visualChecks.length})
   async function makePlan(){
@@ -163,31 +180,42 @@ function Studio(){
   }
   async function pdf(){
     setExportNote('')
-    try{printReport(await validate(built()),{presetName:practice?presetName(catalog,report?.profile.preset):undefined});setExportNote('Validated. Choose “Save as PDF” in the print dialog.')}
+    try{printReport(await validate(preview),{presetName:practice?presetName(catalog,report?.profile.preset):undefined});setExportNote('Validated. Choose “Save as PDF” in the print dialog.')}
     catch(e){setExportNote(e instanceof Error?e.message:String(e))}
   }
-  const current=report&&practice?attempt(built()!):undefined
+  const preview=useMemo(built,[report,mode,assessment,earlier,question,work,notes,political,points,quotes,withTranscript,plan,cross,visualChecks,catalog])
+  const current=preview&&practice?attempt(preview):undefined
   function retry(next:string){
     setPrevious(current);setQuestion(next);setRecord(true);choose();window.scrollTo(0,0)
   }
   async function download(){
     setExportNote('')
     try{
-      const checked=await validate(built())
+      const checked=await validate(preview)
       save(checked,'speaklens-'+mode+'-report.json')
       setDirty(false);setExportNote('Validated against schema 1.1 and downloaded.')
     }catch(e){setExportNote(e instanceof Error?e.message:String(e))}
   }
   const go=(t:string)=>{setTab(t);setTimeout(()=>document.getElementById('panel-'+t)?.scrollIntoView({block:'start'}),0)}
   const step=STAGES.indexOf(stage)
+  const available=visual&&hasVision
+  const face=available&&meshOn?liveFace:null
+  const tracking=!visual?'Audio only':!hasVision?'Unavailable':!meshOn?'Off':meshStatus.startsWith('Loading')?'Loading…':meshStatus?'Unavailable':'Waiting for frame'
   return <>
     <header><nav><strong><i><AudioLines/></i>SpeakLens <em>AI</em></strong>
       <div className="tools"><span className="connection"><b className={online?'on':''}/>{online?'Local server online':'Connecting to server'}</span>
       <button onClick={()=>help.current?.showModal()}><CircleHelp/>How it works</button></div>
     </nav></header>
     <main>
+      <div className="lv-heading"><div>
       <h1>{report?(practice?'Recording overview':'Statement review'):'New analysis'}</h1>
       <p>{report?(practice?'Review your video quality and jump to quiet sections.':'Review the transcript below, check figures and compare sources.'):'Choose a workflow, then add your video to get started.'}</p>
+      </div>
+      {report&&<div className="lv-actions">
+        <button className="outline" disabled={coaching} onClick={()=>{setPrevious(undefined);choose();window.scrollTo(0,0)}}><RotateCcw/> New analysis</button>
+        <button className="outline" disabled={coaching} onClick={()=>go('export')}><Download/> Export report</button>
+      </div>}
+      </div>
       {!report&&<div className="choices">
         {['practice','political'].map((m,i)=><button disabled={!!busy} key={m} aria-pressed={m===mode} onClick={()=>{setMode(m);setChecked(false);setRecord(false)}}>
           <i>{i?<Landmark/>:<Mic/>}</i>
@@ -196,23 +224,24 @@ function Studio(){
           <b>{m===mode&&<Check/>}</b>
         </button>)}
       </div>}
-      <div className="layout">
+      <div className={report?'layout lv-layout':'layout'}>
         <section>
-          <div className="bar"><h2>{report?'Playback':'Your video'}</h2>
+          {!report&&<div className="bar"><h2>Your video</h2>
           {!file&&<div className="switch">
             <button aria-pressed={!record} onClick={()=>setRecord(false)}><CloudUpload/> Upload</button>
             <button aria-pressed={record} onClick={()=>setRecord(true)}><Video/> Record</button>
           </div>}
-          {file&&!busy&&!report&&<button onClick={()=>choose()}><X/> Remove</button>}</div>
-          {file&&url?<><video key={url} ref={player} controls preload="metadata" playsInline src={url} onTimeUpdate={e=>setNow(e.currentTarget.currentTime)}
+          {file&&!busy&&!report&&<button onClick={()=>choose()}><X/> Remove</button>}</div>}
+          {file&&url?<><div className="lv-stage"><video key={url} ref={player} controls preload="metadata" playsInline src={url} onTimeUpdate={e=>setNow(e.currentTarget.currentTime)}
+            onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)}
             onLoadedMetadata={e=>{
               const v=e.currentTarget
               if(v.duration>300&&Number.isFinite(v.duration))setError('This recording exceeds 5 minutes.')
               else if(!v.videoWidth)setError('This file has no playable video.')
               else setReady(true)
             }} onError={()=>{setError('Your browser could not play this video. Try H.264 MP4.');setReady(false)}}/>
-            {report&&<Waveform delivery={report.delivery} quiet={report.quiet_intervals} duration={report.duration_sec} now={now} seek={t=>{const el=player.current;if(el)el.currentTime=t}}/>}
-            <div className="filename"><FileVideo/><span>{file.name}</span>{(file.size/1e6).toFixed(1)} MB</div></>:
+            {report&&available&&<FaceOverlay video={player} enabled={meshOn} onFace={setLiveFace} onStatus={setMeshStatus}/>}</div>
+            {!report&&<div className="filename"><FileVideo/><span>{file.name}</span>{(file.size/1e6).toFixed(1)} MB</div>}</>:
           record?<Recorder onFile={choose}/>:<>
             <input hidden type="file" ref={input} accept=".mp4,.webm,.mov" onChange={e=>{choose(e.target.files?.[0]);e.target.value=''}}/>
             <button className={'drop '+(drag?'drag':'')} onClick={()=>input.current?.click()}
@@ -223,18 +252,10 @@ function Studio(){
               <span className="browse">Browse files</span>
             </button></>}
           {error&&<p role="alert">{error}</p>}
-          <div className="privacy"><ShieldCheck/>Your video and audio stay on this device.</div>
+          {!report&&<div className="privacy"><ShieldCheck/>Your video and audio stay on this device.</div>}
           {!report&&practice&&record&&<p>{question}</p>}
         </section>
-        {report?<section>
-          <h2>Local measurements</h2>
-          <div className="metrics">{[['Duration',clock(report.duration_sec)],['Resolution',report.width+' × '+report.height],['Peak level',report.peak_db+' dBFS'],['Quiet sections',report.quiet_intervals.length]].map(([key,value])=><div key={key}><small>{key}</small><strong>{value}</strong></div>)}</div>
-          <small>Quiet sections are at least 0.7 seconds below −40 dB. They may include leading or trailing silence.</small>
-          <div className="gaps">{report.quiet_intervals.map(g=><button key={g.start_sec} onClick={()=>{const el=player.current!;el.currentTime=g.start_sec;void el.play()}}>{clock(g.start_sec)} · {(g.end_sec-g.start_sec).toFixed(1)}s</button>)}</div>
-          <button className="primary" disabled={coaching} onClick={()=>go('export')}><Download/> Export report</button>
-          {dirty&&<small className="retention">Closing or refreshing this tab loses unsaved work. Export first.</small>}
-          <button className="again" disabled={coaching} onClick={()=>{setPrevious(undefined);choose();window.scrollTo(0,0)}}><RotateCcw/> New analysis</button>
-        </section>:<section>
+        {report?<LivePanel {...{report,now,playing,face,tracking,political,go}} assessment={assessment!}/>:<section>
           <h2>Analysis settings</h2>
           {practice&&!busy&&<ProfileInputs profile={profile} catalog={catalog} change={p=>{
             if(question===generate(profile,index,catalog)||question===generate(profile,index))setQuestion(generate(p,index,catalog))
@@ -259,8 +280,8 @@ function Studio(){
           <small className="details"><Monitor/>{tier==='advanced'?
             'Standard text checks, plus approved excerpts of sound or frames for cross-checks'+(hasKey?'':' · Key required'):
             tier==='standard'?
-            'Review cost before Astra '+(practice?'coaching':'extraction and verification')+' · No audio or video sent'+(hasKey?'':' · Key required'):
-            (!practice?'Manual fact check · Optional Tavily search':offlineSpeech?'Offline transcription · No API key':'Local checks · Manual transcript')}</small>
+            'Review cost before Astra '+(practice?'coaching':'speaking review and verification')+' · No audio or video sent'+(hasKey?'':' · Key required'):
+            (!practice?'Local speaking estimate · Claim suggestions · Optional Tavily search':offlineSpeech?'Offline transcription · No API key':'Local checks · Manual transcript')}</small>
           <label><input type="checkbox" disabled={!!busy} checked={!visual} onChange={e=>setVisual(!e.target.checked)}/>Audio-only analysis · skip picture and face measurements</label>
           {visual&&!hasVision&&<small className="details"><ScanLine/>Face measurements need the local vision model. Picture quality still runs.</small>}
           <label><input type="checkbox" disabled={!!busy} checked={checked} onChange={e=>setChecked(e.target.checked)}/>I have permission to analyze this recording.</label>
@@ -278,6 +299,9 @@ function Studio(){
               const next=e.key==='ArrowRight'?list[(at+1)%list.length]:e.key==='ArrowLeft'?list[(at-1+list.length)%list.length]:null
               if(next){e.preventDefault();setTab(next);document.getElementById('tab-'+next)?.focus()}}}>{label}</button>)}</div>
         {tabs.map(([id])=><div key={id} role="tabpanel" id={'panel-'+id} aria-labelledby={'tab-'+id} hidden={tab!==id}>
+          {id==='profile'&&preview?.profile&&<ProfilePanel profile={preview.profile} seek={seek} go={go} setEarlier={setEarlier}/>}
+          {id==='speaking'&&assessment&&<SpeakingQuality {...{assessment,go,seek,practice}} standard={report.tier!=='free'}/>}
+          {id==='overview'&&!practice&&<EvidenceSummary {...{political,now,seek,go}}/>}
           {id==='overview'&&(practice?<PracticeOverview {...{question,work,points,retry,go,previous,catalog,plan,makePlan,planNote}} delivery={report.delivery} current={current!}/>:
             <PoliticalOverview state={political} {...{quotes,points,go}} delivery={report.delivery}/>)}
           {id==='coach'&&work&&<Interview {...{report,session,work,setWork,retry,maximum,seek,catalog}} points={points.filter(p=>p.key==='q').map(p=>p.point)} busy={coaching} setBusy={setCoaching}/>}
@@ -289,7 +313,26 @@ function Studio(){
           {id==='relevance'&&<AnswerRelevance {...{questions,responses,points,setPoints,proposals,seek}} political={!practice}/>}
           {id==='words'&&session&&<SpeakerWords {...{session,quotes,setQuotes,seek}} turns={political?.turns||[]} ready={!!political?.confirmed}
             speaker={political?.metadata.speaker||''} language={report.profile.language} delivery={report.delivery} showDelivery={t=>{go('delivery');seek(t)}}/>}
-          {id==='delivery'&&(report.delivery?<DeliveryPanel delivery={report.delivery} duration={report.duration_sec} now={now} seek={seek} political={!practice}/>:
+          {(tab===id||id==='voice')&&['face','voice','body','technical','delivery'].includes(id)&&(report.delivery?
+            <DeliveryPanel delivery={report.delivery} duration={report.duration_sec} {...{now,seek}} view={id}>
+              {id==='face'&&<FaceDetails {...{face,tracking,meshOn,setMeshOn,available,seek}} status={meshStatus} movement={report.delivery.face?.movement}/>}
+              {id==='delivery'&&<>
+                <h2>Playback & changes</h2>
+                <Waveform delivery={report.delivery} quiet={report.quiet_intervals} duration={report.duration_sec} now={now} seek={t=>{if(player.current)player.current.currentTime=t}}/>
+                <PlaybackDetails {...{report,now,political,seek}} reviewed={reviewedText}/>
+              </>}
+              {id==='technical'&&<>
+                <h2>Recording details</h2>
+                <div className="filename"><FileVideo/><span>{file?.name}</span>{((file?.size||0)/1e6).toFixed(1)} MB</div>
+                <div className="dl-tiles">
+                  <div><small>Duration</small><strong>{clock(report.duration_sec)}</strong></div>
+                  <div><small>Resolution</small><strong>{report.width} × {report.height}</strong></div>
+                  <div><small>Video format</small><strong>{report.codec} · {report.fps||'—'} fps</strong></div>
+                  <div><small>Peak level</small><strong>{report.peak_db} dBFS</strong></div>
+                  {report.delivery.voice?.active_sec!=null&&<div><small>Sound above noise floor</small><strong>{Math.round(100*report.delivery.voice.active_sec/report.duration_sec)}%</strong></div>}
+                </div>
+              </>}
+            </DeliveryPanel>:
             <section className="review"><h2>Delivery</h2><p>No delivery measurements for this recording.</p></section>)}
           {id==='transcript'&&<Transcript segments={report.segments} now={now} seek={seek}
             reviewed={practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text)} roles={practice?undefined:political?.turns.map(t=>t.role)}/>}
@@ -297,12 +340,13 @@ function Studio(){
             reviewed={practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text)}/>}
           {id==='star'&&<Review question={question} notes={notes} update={setNotes} items={items} title={reviewTitle}/>}
           {id==='export'&&<section className="review export">
-            <h2>Export report</h2>
-            <p>The report follows schema 1.1 and is checked by the local server before download. It includes methodology, limitations, timestamps, sources{practice?', the rubric version':''} and the measurements shown here.</p>
+            <h2>Behavioral &amp; communication profile</h2>
+            <div className="pc-row"><button className="outline" onClick={()=>go('profile')}>Preview profile &amp; compare videos</button></div>
+            <p>The report follows schema 1.1 and is checked by the local server before download. Both formats include the profile, strengths, review points, movement summaries, comparisons, timestamps, sources{practice?', the rubric version':''} and summary measurements. The report includes selected movement timestamps. The full event list and live model scores stay in this view.</p>
             <label className="pc-check"><input type="checkbox" checked={withTranscript} onChange={e=>setWithTranscript(e.target.checked)}/>Include the transcript (original and reviewed text)</label>
             <ul className="dl-notes"><li>Never included: private practice notes, how-you-felt notes, raw video or audio, face landmarks, access tokens.</li>
               <li>{practice?'Self-review checks and the practice plan are included.':'Claims keep their quoted words even without the transcript.'}</li>
-              <li>The file stays on your device. Treat it as private if it contains a transcript.</li></ul>
+              <li>Quoted passages and selected movement timestamps may identify someone even with the transcript omitted. Keep this file private.</li></ul>
             <div className="pc-row"><button className="primary" onClick={download}><Download/> Validate and download JSON</button>
               <button className="outline" onClick={pdf}><FileText/> Validate and save as PDF</button></div>
             <small>PDF uses your browser's print dialog. Sinhala text is shaped by the browser and the font is embedded in the file. Source links stay clickable.</small>

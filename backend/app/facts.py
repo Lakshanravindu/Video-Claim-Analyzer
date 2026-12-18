@@ -80,6 +80,10 @@ class EvidenceStore:
             return dict(results=self.results[key], cached=cached, remaining=MAX_SEARCH-self.attempts)
 
 
+class EvidenceRequest(search.SearchRequest):
+    proposition: str = Field(default="", max_length=600)
+
+
 class Context(BaseModel):
     speaker: str = Field(default="", max_length=120)
     event: date | None = None
@@ -143,6 +147,47 @@ class Extraction(Strict):
     claims: list[Finding]
     comparisons: list[Contrast]
     answers: list[Answer]
+
+
+class StyleRating(Strict):
+    dimension: Literal["clarity", "structure", "vocabulary", "relevance", "examples"]
+    rating: int = Field(ge=0, le=4)
+    segment: int
+    quote: str
+    reason: str
+
+
+class StyleReview(Strict):
+    ratings: list[StyleRating]
+
+
+class ReviewedExtraction(Extraction):
+    ratings: list[StyleRating]
+
+
+STYLE = """ Review professional communication in the confirmed speaker turns only. Use interviewer
+questions as context. For clarity, structure, vocabulary suited to the audience, relevance to the
+question or stated topic, and use of concrete examples or attribution (examples), give one rating
+from 0 (unmet) through 2 (partial) to 4 (clear and consistent). Omit dimensions without evidence.
+Each rating needs a speaker segment index, a short verbatim quote and a concise reason with a
+specific improvement where appropriate. Assess language in its original context, including Sinhala
+and code switching. Do not score accent, speaker characteristics, audio, pauses, truth, or accuracy.
+For relevance, explain whether the response answers the question directly or changes the subject.
+"""
+
+
+def grounded_style(items, turns):
+    """Retain at most one traceable example per dimension."""
+    seen = set()
+    ratings = []
+    for r in items:
+        turn = turns.get(r.segment, {})
+        if (r.dimension in seen or turn.get("role") != "speaker" or not r.quote.strip()
+                or r.quote not in turn["text"] or not r.reason.strip()):
+            continue
+        ratings.append(r.model_dump())
+        seen.add(r.dimension)
+    return ratings
 
 
 class Citation(Strict):
@@ -237,7 +282,11 @@ def strength(verdict, proposed, citations):
 
 
 def parse_extraction(raw, turns, earlier):
-    output = Extraction.model_validate_json(raw)
+    # Keep older cached extraction responses readable.
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("Expected an extraction object.")
+    output = ReviewedExtraction.model_validate({"ratings": [], **data})
     valid = {i for i,t in turns.items() if t["role"]=="speaker"}
     merged = {}
     for item in output.claims:
@@ -259,7 +308,8 @@ def parse_extraction(raw, turns, earlier):
     answers = [a.model_dump() for a in output.answers if a.response in valid
                and turns.get(a.question,{}).get("role")=="question"]
     return dict(claims=list(merged.values())[:MAX_CLAIMS], comparisons=comparisons[:3],
-                answers=answers[:3], omitted=max(0,len(merged)-MAX_CLAIMS))
+                answers=answers[:3], ratings=grounded_style(output.ratings, turns),
+                omitted=max(0,len(merged)-MAX_CLAIMS))
 
 
 def parse_assessments(raw, targets, event=None):
@@ -333,9 +383,13 @@ def preview(job, stage, body):
         raise HTTPException(422,"Confirm at least one speaker turn.")
     data = dict(context=body.context.model_dump(mode="json"),turns=turns)
     if stage=="extract":
-        schema, instructions = Extraction, EXTRACT
+        schema, instructions = ReviewedExtraction, EXTRACT + STYLE
         def validate(raw):
             return parse_extraction(raw,turns,body.context.earlier)
+    elif stage == "style":
+        schema, instructions = StyleReview, STYLE
+        def validate(raw):
+            return grounded_style(StyleReview.model_validate_json(raw).ratings, turns)
     else:
         schema, instructions = Assessment, VERIFY
         targets = {}
@@ -359,7 +413,7 @@ def preview(job, stage, body):
             return parse_assessments(raw,targets,body.context.event)
     request = dict(model=coaching.MODEL, instructions=BASE+instructions,
                    input=json.dumps(data,ensure_ascii=False,separators=(",",":")),
-                   reasoning={"effort":"low"}, max_output_tokens=1800,
+                   reasoning={"effort":"low"}, max_output_tokens=2600 if stage == "extract" else 1800,
                    service_tier="default", store=False, tools=[],
                    text={"format":{"type":"json_schema","name":stage,"strict":True,
                                    "schema":schema.model_json_schema()}})

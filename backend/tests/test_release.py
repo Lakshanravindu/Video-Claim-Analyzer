@@ -181,3 +181,19 @@ def test_standard_sends_no_media_or_measurements():
     text = json.dumps(request)
     for leak in ("delivery", "pitch_median", "camera_facing", "quiet_intervals", "peak_db", "base64"):
         assert leak not in text
+
+
+@pytest.mark.parametrize("report", [PRACTICE, POLITICAL])
+def test_profile_validation_and_boundaries(client, report):
+    snapshot = dict(mode=report["mode"], generated_at=report["generated_at"], version="0.4",
+                    language="en", duration=10, pace=120, camera=None, pauses_min=1,
+                    score=None, basis="Timing only", scope="Whole clip", rated_weight=0)
+    profile = dict(speaker="", snapshot=snapshot, observations=[], review=[], strengths=[],
+                   moments=[dict(**SPAN, label="Pause", detail="Replay")], movements=[], earlier=[])
+    data = dict(report, profile=profile)
+    url = "/api/reports/validate"
+    assert client.post(url, json=data).json()["profile"] == profile
+    for path, value in [(["snapshot", "duration"], 12), (["moments", 0, "end_sec"], 11),
+                        (["snapshot", "camera"], 2), (["earlier"], [snapshot]*6),
+                        (["snapshot", "version"], "other"), (["earlier"], [dict(snapshot, transcript="x")])]:
+        assert client.post(url, json=edited(data, ["profile", *path], value)).status_code >= 400

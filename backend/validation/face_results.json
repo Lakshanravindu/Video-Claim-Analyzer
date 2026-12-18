@@ -1,0 +1,262 @@
+{
+  "version": "1.0",
+  "mediapipe": "0.10.35",
+  "model_sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+  "baseline_0_9": {
+    "samples": 99,
+    "matrix": [
+      [
+        16,
+        0,
+        0
+      ],
+      [
+        10,
+        41,
+        0
+      ],
+      [
+        6,
+        2,
+        24
+      ]
+    ],
+    "correct": 81,
+    "presence_precision": 1.0,
+    "presence_recall": 0.8072,
+    "single_precision": 0.9535,
+    "single_recall": 0.8039,
+    "multiple_as_single": 2,
+    "usable_single": 41,
+    "unsafe_single": 2
+  },
+  "calibration": {
+    "overall": {
+      "samples": 99,
+      "matrix": [
+        [
+          16,
+          0,
+          0
+        ],
+        [
+          10,
+          41,
+          0
+        ],
+        [
+          6,
+          1,
+          25
+        ]
+      ],
+      "correct": 82,
+      "presence_precision": 1.0,
+      "presence_recall": 0.8072,
+      "single_precision": 0.9762,
+      "single_recall": 0.8039,
+      "multiple_as_single": 1,
+      "usable_single": 41,
+      "unsafe_single": 0
+    },
+    "by_clip": [
+      {
+        "id": "speech",
+        "samples": 24,
+        "correct": 24,
+        "usable_single": 17,
+        "unsafe_single": 0,
+        "errors_sec": []
+      },
+      {
+        "id": "two-people",
+        "samples": 24,
+        "correct": 20,
+        "usable_single": 0,
+        "unsafe_single": 0,
+        "errors_sec": [
+          45.0,
+          57.0,
+          63.0,
+          135.0
+        ]
+      },
+      {
+        "id": "head-turns",
+        "samples": 22,
+        "correct": 21,
+        "usable_single": 21,
+        "unsafe_single": 0,
+        "errors_sec": [
+          63.0
+        ]
+      },
+      {
+        "id": "walking",
+        "samples": 29,
+        "correct": 17,
+        "usable_single": 3,
+        "unsafe_single": 0,
+        "errors_sec": [
+          4.0,
+          7.0,
+          10.0,
+          13.0,
+          16.0,
+          28.0,
+          31.0,
+          34.0,
+          55.0,
+          58.0,
+          76.0,
+          79.0
+        ]
+      }
+    ]
+  },
+  "audit": {
+    "overall": {
+      "samples": 50,
+      "matrix": [
+        [
+          9,
+          0,
+          0
+        ],
+        [
+          4,
+          21,
+          0
+        ],
+        [
+          3,
+          0,
+          13
+        ]
+      ],
+      "correct": 43,
+      "presence_precision": 1.0,
+      "presence_recall": 0.8293,
+      "single_precision": 1.0,
+      "single_recall": 0.84,
+      "multiple_as_single": 0,
+      "usable_single": 21,
+      "unsafe_single": 0
+    },
+    "by_clip": [
+      {
+        "id": "speech",
+        "samples": 12,
+        "correct": 12,
+        "usable_single": 9,
+        "unsafe_single": 0,
+        "errors_sec": []
+      },
+      {
+        "id": "two-people",
+        "samples": 12,
+        "correct": 11,
+        "usable_single": 0,
+        "unsafe_single": 0,
+        "errors_sec": [
+          138.0
+        ]
+      },
+      {
+        "id": "head-turns",
+        "samples": 11,
+        "correct": 10,
+        "usable_single": 10,
+        "unsafe_single": 0,
+        "errors_sec": [
+          126.0
+        ]
+      },
+      {
+        "id": "walking",
+        "samples": 15,
+        "correct": 10,
+        "usable_single": 2,
+        "unsafe_single": 0,
+        "errors_sec": [
+          8.0,
+          14.0,
+          32.0,
+          56.0,
+          68.0
+        ]
+      }
+    ]
+  },
+  "dimmed": {
+    "id": "head-turns",
+    "dimmed": true,
+    "fps": 10,
+    "samples": 22,
+    "matrix": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        21,
+        0
+      ],
+      [
+        0,
+        0,
+        0
+      ]
+    ],
+    "correct": 21,
+    "presence_precision": 1.0,
+    "presence_recall": 0.9545,
+    "single_precision": 1.0,
+    "single_recall": 0.9545,
+    "multiple_as_single": 0,
+    "usable_single": 0,
+    "unsafe_single": 0
+  },
+  "actions": {
+    "eye_closure": {
+      "samples": 34,
+      "positives": 3,
+      "hits": 0,
+      "unavailable": [],
+      "missed": [
+        51,
+        53,
+        80
+      ],
+      "extra": [],
+      "precision": null,
+      "recall": 0.0
+    },
+    "lip_corner": {
+      "samples": 34,
+      "positives": 6,
+      "hits": 6,
+      "unavailable": [],
+      "missed": [],
+      "extra": [],
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "brow_lower": {
+      "samples": 34,
+      "positives": 6,
+      "hits": 3,
+      "unavailable": [],
+      "missed": [
+        86,
+        87,
+        90
+      ],
+      "extra": [],
+      "precision": 1.0,
+      "recall": 0.5
+    }
+  }
+}

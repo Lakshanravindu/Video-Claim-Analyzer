@@ -48,6 +48,7 @@ class Passage(BaseModel):
 
 
 class Passages(BaseModel):
+    earlier: str = Field(default="", max_length=900)
     passages: list[Passage] = Field(min_length=1, max_length=120)
 
 
@@ -235,4 +236,66 @@ def review(body):
                     and 1900 <= f.number <= 2100)
             numbers.append(dict(index=passage.index, text=f.raw,
                                 kind="percentage" if f.percent or f.points else "year" if year else "amount"))
-    return dict(checks=scan([(p.index, p.text) for p in body.passages]), figures=numbers[:400])
+    return dict(checks=scan([(p.index, p.text) for p in body.passages]), figures=numbers[:400],
+                suggestions=suggestions(body.passages), earlier=earlier_matches(body.passages, body.earlier))
+
+# Drafts only. The reviewer decides which statements to check and what to search for.
+ATTRIBUTION = re.compile(r"\b(according to|reported|published|announced|confirmed|recorded|approved|signed|passed|launched|established)\b|අනුව|වාර්තා|ප්‍රකාශ කළ|අනුමත කළ|ගැසට්", re.I)
+SPECULATION = re.compile(r"\b(i think|i believe|in my opinion|we expect|will|might|would|should|could|predict)\b|මම හිතන|මගේ අදහස|කරාවි|වේවි|බලාපොරොත්තු", re.I)
+NAMES = re.compile(r"\b(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+|[A-Z]{2,})\b|ශ්‍රී ලංකා|මහ බැංකුව|අමාත්‍යාංශය|පාර්ලිමේන්තුව")
+ASSERTION = re.compile(r"\b(is|are|was|were|has|have|had|grew|rose|fell|reached|became)\b|ඇත|තිබුණ|වුණා|විය|කළා|සිදු", re.I)
+
+
+def suggestions(passages):
+    drafts = {}
+    for p in passages:
+        for sentence in SENTENCE.split(p.text):
+            text = " ".join(sentence.split())
+            if len(text) < 8 or len(text) > 600 or "?" in text or SPECULATION.search(text):
+                continue
+            numeric = bool(figures(text))
+            if not (numeric or ATTRIBUTION.search(text) or (ASSERTION.search(text) and NAMES.search(text))):
+                continue
+            key = text.rstrip(".!").casefold()
+            if key in drafts:
+                if p.index not in drafts[key]["occurrences"]:
+                    drafts[key]["occurrences"].append(p.index)
+                continue
+            drafts[key] = dict(kind="statistic" if numeric else "assertion", proposition=text,
+                               occurrences=[p.index], query=text[:300], names=NAMES.findall(text)[:6])
+    return list(drafts.values())[:40]
+
+
+def _terms(text):
+    stop = {"that", "this", "which", "from", "have", "were", "with", "they", "their", "according",
+            "than", "said", "සඳහා", "කරන", "සිට", "අනුව", "සමඟ"}
+    return {t for t in re.findall(r"[a-z]+|[\u0d80-\u0dff\u200d]+", text.casefold())
+            if len(t) >= 4 and t not in stop and t not in SCALES}
+
+
+def compare_passage(proposition, excerpt):
+    """Surface overlaps, never promote a matching date or number into a factual verdict."""
+    if not proposition.strip() or not excerpt.strip():
+        return None
+    def key(f):
+        return f.value, f.percent, f.points, f.currency
+    found = {key(f) for f in figures(excerpt)}
+    spoken = figures(proposition)
+    return dict(matched=[f.raw for f in spoken if key(f) in found][:12],
+                absent=[f.raw for f in spoken if key(f) not in found][:12],
+                shared=sorted(_terms(proposition) & _terms(excerpt))[:8])
+
+
+def earlier_matches(passages, earlier):
+    if not earlier.strip():
+        return []
+    before = _terms(earlier)
+    rows = []
+    for p in passages:
+        terms = _terms(p.text)
+        shared = before & terms
+        if len(shared) < 2 or len(shared) / len(terms | before) < .2:
+            continue
+        overlap = compare_passage(p.text, earlier)
+        rows.append(dict(index=p.index, **overlap))
+    return rows[:10]

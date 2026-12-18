@@ -37,6 +37,16 @@ export type Coaching = {
   plan: string[]
   follow_up: string
 }
+export type CommunicationProfile = {
+  speaker: string
+  snapshot: ProfileSnapshot
+  observations: string[]
+  strengths: string[]
+  review: string[]
+  moments: ProfileMoment[]
+  movements: MovementSummary[]
+  earlier?: ProfileSnapshot[]
+}
 export type Comparison = {
   first: string
   second: string
@@ -85,6 +95,15 @@ export type Measure = {
   coverage: number
   warnings: string[]
 }
+export type MovementSummary = {
+  label: string
+  median: number
+  peak: number
+  count: number
+  active_sec: number
+  speech: number | null
+  gap: number | null
+}
 export type PlanStep = {
   focus: string
   exercise: string
@@ -92,6 +111,7 @@ export type PlanStep = {
   source: "local" | "astra"
 }
 export type PoliticalReport = {
+  profile?: CommunicationProfile | null
   schema_version: "1.1"
   measurement_version: string
   generated_at: string
@@ -116,6 +136,7 @@ export type PoliticalReport = {
   speaker_quotes: SpeakerQuote[]
 }
 export type PracticeReport = {
+  profile?: CommunicationProfile | null
   schema_version: "1.1"
   measurement_version: string
   generated_at: string
@@ -140,6 +161,26 @@ export type PracticeReport = {
   star_checklist?: string[]
   preset?: string | null
   practice_plan?: PlanStep[]
+}
+export type ProfileMoment = {
+  start_sec: number
+  end_sec: number
+  label: string
+  detail: string
+}
+export type ProfileSnapshot = {
+  mode: "political" | "practice"
+  generated_at: string
+  version: string
+  language: string
+  duration: number
+  pace: number | null
+  camera: number | null
+  pauses_min: number | null
+  score: number | null
+  basis: string
+  scope: string
+  rated_weight: number
 }
 export type Rating = {
   dimension: string

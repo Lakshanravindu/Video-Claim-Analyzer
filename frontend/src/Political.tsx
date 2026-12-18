@@ -1,10 +1,11 @@
+import type {StyleRating} from './assessment'
 import {useEffect,useState} from 'react'
 import {Calculator, GitCompare, ListChecks, Play, Search, ShieldCheck} from 'lucide-react'
 import {post,submit,type Report,type Session} from './api'
 import {TranslationField,scriptOf} from './Language'
 import type {Translation} from './generated-types'
 import {time} from './Interview'
-import {CATEGORIES,Checks,ManualReview,Verdict,dateText,name,type Arithmetic,type Contrast,type Decision,type Figure,type Page} from './Checks'
+import {CATEGORIES,Checks,ManualReview,Verdict,dateText,name,type Arithmetic,type Contrast,type Decision,type Figure,type Overlap,type Page} from './Checks'
 import './political.css'
 
 const emptyMeta={speaker:'',jurisdiction:'',event:'',published:'',background:'',earlier:'',earlier_date:'',originalUrl:'',earlierUrl:''}
@@ -15,8 +16,8 @@ type Finding={kind:string;occurrences:number[];proposition:string;query:string;a
 type Claim=Finding&{pages:Page[];selected:string[];decision?:Decision;status:string;formula?:string;history:string[];note:string
   local?:boolean;variants?:{query:string;note:string}[];translation?:Translation|null}
 const SCRIPT:Record<string,string>={si:'Sinhala',en:'English',ta:'Tamil',mixed:'Sinhala and English'}
-type Extraction={claims:Finding[];comparisons:Omit<Contrast,'source'>[];answers:{question:number;response:number;coverage:string;explanation:string}[];omitted:number}
-type Stage='extract'|'verify'
+type Extraction={ratings?:StyleRating[];claims:Finding[];comparisons:Omit<Contrast,'source'>[];answers:{question:number;response:number;coverage:string;explanation:string}[];omitted:number}
+type Stage='extract'|'verify'|'style'
 type Price={stage:Stage;quote_id:string;estimated_usd:number;maximum_usd:number;configured:boolean;cached:boolean;allowed:boolean;reserved_usd:number}
 const usd=(cost:number)=>'$'+cost.toFixed(5)
 const outside=(kind:string)=>['opinion','prediction','personal'].includes(kind)
@@ -75,7 +76,8 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
   const [claims,setClaims]=useState<Claim[]>([])
   const [extraction,setExtraction]=useState<Extraction>()
   const [confirmed,setConfirmed]=useState(false)
-  const [arith,setArith]=useState<{checks:Arithmetic[];figures:Figure[]}>({checks:[],figures:[]})
+  const [ratings,setRatings]=useState<StyleRating[]>([])
+  const [arith,setArith]=useState<{checks:Arithmetic[];figures:Figure[];suggestions?:(Finding&{names:string[]})[];earlier?:(Overlap&{index:number})[]}>({checks:[],figures:[]})
   const [price,setPrice]=useState<Price>()
   const [limit,setLimit]=useState(maximum)
   const [approved,setApproved]=useState(false)
@@ -121,20 +123,20 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
     const comparisons=[...(extraction?.comparisons||[]).map(c=>({...c,source:'astra' as const})),...contrasts].map(c=>({
       first:words(c.first),second:words(c.second),spans:[span(c.first),span(c.second)].filter(Boolean),sources:[],
       category:c.category,scope_differences:c.limitations?[c.limitations]:[],explanation:c.difference,reviewer:c.source}))
-    save({metadata:meta,claims:exported,comparisons,arithmetic:arith.checks,confirmed,
+    save({metadata:meta,ratings,claims:exported,comparisons,arithmetic:arith.checks,confirmed,
       answers:extraction?.answers||[],turns,receipts,spent_usd:spent})
-  },[meta,turns,claims,extraction,receipts,spent,contrasts,arith,confirmed,save])
+  },[meta,turns,claims,ratings,extraction,receipts,spent,contrasts,arith,confirmed,save])
   useEffect(()=>{
     // An accepted cross-check correction changes the reviewed wording. Claims quoting that passage
     // lose their verdict, and stated calculations are recomputed from the corrected speaker turns.
     if(!correction)return
     const next=turns.map(t=>t.index===correction.index?{...t,text:correction.text}:t)
-    setTurns(next)
+    setTurns(next);setRatings([]);reset();setArith({checks:[],figures:[]})
     const note='Transcript corrected at '+time(correction.at)+' after review. Recheck sources and verdict.'
     setClaims(list=>list.map(c=>c.occurrences.includes(correction.index)?
       {...c,decision:undefined,status:outside(c.kind)?c.status:'pending',history:[...c.history,note]}:c))
-    setExtraction(e=>e&&{...e,answers:e.answers.filter(a=>a.response!==correction.index&&a.question!==correction.index)})
-    if(confirmed)submit(session,'numbers',{passages:next.filter(t=>t.role==='speaker'&&t.text.trim()).map(({index,text})=>({index,text}))})
+    setExtraction(e=>e&&{...e,ratings:[],comparisons:e.comparisons.filter(c=>c.first!==correction.index&&c.second!==correction.index),answers:e.answers.filter(a=>a.response!==correction.index&&a.question!==correction.index)})
+    if(confirmed)submit(session,'numbers',{earlier:meta.earlier,passages:next.filter(t=>t.role==='speaker'&&t.text.trim()).map(({index,text})=>({index,text}))})
       .then(setArith).catch(()=>setMessage('Could not recalculate the stated figures. Confirm speaker turns again.'))
     setMessage('Accepted correction applied. Dependent claims were reset to pending.')
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -153,7 +155,7 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
     reset();setConfirmed(true);setPair([meta.earlier?-1:speakers[0].index,speakers.at(-1)!.index])
     setBusy(true)
     try{
-      const r=await submit(session,'numbers',{passages:speakers.map(({index,text})=>({index,text}))})
+      const r=await submit(session,'numbers',{earlier:meta.earlier,passages:speakers.map(({index,text})=>({index,text}))})
       setArith(r)
       const conflicts=r.checks.filter((c:Arithmetic)=>c.result==='conflict').length
       setMessage(r.checks.length?r.checks.length+' stated calculations found · '+conflicts+' arithmetic conflicts':'No stated calculations found. Check figures manually.')
@@ -169,6 +171,7 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
           earlier_date:meta.earlier_date||null,language:report.profile.language,reply_language:report.profile.reply_language||'auto'},
         turns:included.map(({index,text,role})=>({index,text,role})),targets:stage==='verify'?targets:[]})
       setPrice({...result,stage})
+      setTimeout(()=>document.getElementById('pc-budget')?.scrollIntoView({block:'center'}),0)
     }catch(e){setError(String(e))}
     finally{setBusy(false)}
   }
@@ -182,7 +185,9 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
       setReceipts(old=>[...old,{stage,cost:r.cost_usd,cached:r.cached,input:r.input_tokens,output:r.output_tokens,error:r.error}])
       if(r.error)throw Error(r.error)
       if(stage==='extract'){
-        setExtraction(r.extract);setClaims(r.extract.claims.map(card))
+        setExtraction(r.extract);setClaims(r.extract.claims.map(card));setRatings(r.extract.ratings||[])
+      }else if(stage==='style'){
+        setRatings(r.style)
       }else{
         setClaims(old=>old.map((c,i)=>({...c,decision:r.verify.find((v:Decision)=>v.id===i)||c.decision})))
       }
@@ -194,7 +199,7 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
     const claim=claims[i]
     setBusy(true);reset()
     try{
-      const r=await submit(session,'evidence',{query:claim.query,consent:true,local:!!claim.local})
+      const r=await submit(session,'evidence',{query:claim.query,proposition:claim.proposition,consent:true,local:!!claim.local})
       const pages:Page[]=Array.from(new Map<string,Page>([...claim.pages,...r.results].map(p=>[p.id,p])).values())
       update(i,{pages,history:[...claim.history,claim.query+(claim.local?' (Sri Lanka)':'')],status:pages.some(p=>p.excerpt)?'pending':'no usable passages'})
       setLeft(r.remaining)
@@ -210,6 +215,13 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
     {safe(meta.earlierUrl)&&<p><a target="_blank" rel="noreferrer" href={meta.earlierUrl}>Earlier source · user supplied</a></p>}</div>:
     <div><button onClick={()=>seek(turns[i].start_sec)}><Play/>{time(turns[i].start_sec)}</button> “{turns[i].text}”</div>
   const billable=Number.isInteger(limit)&&limit>=1&&limit<=maximum
+  const drafts=(arith.suggestions||[]).filter(f=>!claims.some(c=>normalize(c.proposition)===normalize(f.proposition)))
+  function addDrafts(list:Finding[]){
+    reset()
+    setClaims([...claims,...list.slice(0,10-claims.length).map(card)])
+    setMessage('Drafts added. Review each proposition and public search query before sending.')
+  }
+  const priceLabel=price?.stage==='extract'?'Extract claims and review speaking':price?.stage==='style'?'Review speaking':'Verify evidence'
   const conflicts=arith.checks.filter(c=>c.result==='conflict')
   return <section className="review politics">
     <h2>Political statement analysis</h2>
@@ -234,7 +246,7 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
       </details>
       {!confirmed?<button className="primary" disabled={!speakers.length} onClick={confirmTurns}>Confirm speaker turns</button>:
       <>
-        <button onClick={()=>{reset();setConfirmed(false);setExtraction(undefined);setClaims([]);setContrasts([]);setArith({checks:[],figures:[]})}}>Edit turns & clear dependent checks</button>
+        <button onClick={()=>{reset();setConfirmed(false);setRatings([]);setExtraction(undefined);setClaims([]);setContrasts([]);setArith({checks:[],figures:[]})}}>Edit turns & clear dependent checks</button>
         {safe(meta.originalUrl)&&<p><a href={meta.originalUrl} target="_blank" rel="noreferrer">Original recording · user supplied</a></p>}
         <div className="pc-overview" aria-label="Overview">
           <div><small>Claims</small><strong>{claims.length}</strong></div>
@@ -245,6 +257,11 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
         {!!verdicts.length&&<div className="pc-row">{verdicts.map(v=><span key={v}>{name(v)} · {checkable.filter(c=>c.decision?.verdict===v).length}</span>)}</div>}
         <small>Counts describe individual claims in this clip. They are not a score for the speaker.</small>
 
+        {standard&&<div className="pc-row">
+          <button className="outline" disabled={!billable} onClick={()=>estimate('style')}>Estimate speaking review</button>
+          {!claims.length&&<button className="outline" disabled={!billable} onClick={()=>estimate('extract')}>Estimate claims + speaking review</button>}
+          <small>{ratings.length?ratings.length+' cited ratings in Speaking quality.':'Review speaker wording, structure and directness with Astra.'}</small>
+        </div>}
         <h3><Calculator/> Stated calculations</h3>
         <small>Compares only the numbers spoken in each passage, e.g. “from 100 to 80, a 40% cut”. Whether the amounts themselves are accurate needs records.</small>
         {arith.checks.length?<Checks rows={arith.checks} seek={seek} start={i=>turns[i].start_sec}/>:<p>No “from … to …” calculations detected. Use “Check the numbers yourself” inside a claim.</p>}
@@ -258,12 +275,21 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
         <div className="pc-row"><select aria-label="Add a manual claim" value="" disabled={claims.length>=10}
           onChange={e=>add(turns[Number(e.target.value)])}><option value="" disabled>Add a speaker passage manually…</option>
           {speakers.map(t=><option key={t.index} value={t.index}>{time(t.start_sec)} · {t.text.slice(0,74)}</option>)}</select>
-          {standard&&!claims.length&&<button className="outline" disabled={!billable} onClick={()=>estimate('extract')}>Estimate AI extraction</button>}
+
         </div>
+        {!!drafts.length&&claims.length<10&&<details className="pc-drafts" open={!claims.length}>
+          <summary>{drafts.length} local claim suggestions · review before searching</summary>
+          <p>These drafts use numbers, names and reporting phrases. Check speaker attribution, predictions, dates and units. No searches have been sent by this step.</p>
+          <button className="outline" onClick={()=>addDrafts(drafts)}>Add first {Math.min(10-claims.length,drafts.length)} drafts</button>
+          {drafts.map((f,i)=><div className="pc-draft" key={i}>
+            <button onClick={()=>seek(turns[f.occurrences[0]].start_sec)}><Play/>{time(turns[f.occurrences[0]].start_sec)}</button>
+            <span>{f.proposition}{f.names.length>0&&<small>Possible names · {f.names.join(' · ')}</small>}</span>
+            <button className="outline" onClick={()=>addDrafts([f])}>Add</button></div>)}
+        </details>}
         {!standard&&<p>Free mode · Search public records, select passages and record cited verdicts yourself. Standard adds AI extraction and proposed verdicts.</p>}
         {extraction&&!claims.length&&<p>No attributed claims returned. Select a speaker passage above.</p>}
         {!!extraction?.omitted&&<small>Additional claims omitted · {extraction.omitted}</small>}
-        {claims.map((c,i)=><article className="pc-card" key={i}>
+        {claims.map((c,i)=><article className="pc-card" id={'claim-C'+(i+1)} key={i}>
           <div className="bar"><strong>Claim {i+1} · {name(statuses[i])}</strong>
           <select value={c.kind} aria-label="Classification" onChange={e=>update(i,{kind:e.target.value,decision:undefined,selected:[],status:outside(e.target.value)?'outside_scope':'pending'})}>
             {['assertion','statistic','quotation','opinion','prediction','personal'].map(k=><option key={k}>{k}</option>)}</select></div>
@@ -272,7 +298,7 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
           {c.kind==='quotation'&&<small>Check who originally said this separately from whether its content is accurate.</small>}
           <details><summary>Surrounding transcript</summary>{c.occurrences.map(n=><div key={n}>{turns.slice(Math.max(n-1,0),n+2).map(t=><p key={t.index}>{t.role} · {t.text}</p>)}</div>)}</details>
           {!outside(c.kind)&&<>
-            <label>Proposition<input maxLength={600} value={c.proposition} onChange={e=>update(i,{proposition:e.target.value,decision:undefined,selected:[],formula:undefined,status:'pending'})}/></label>
+            <label>Proposition<input maxLength={600} value={c.proposition} onChange={e=>update(i,{proposition:e.target.value,decision:undefined,selected:[],pages:c.pages.map(p=>({...p,overlap:null})),formula:undefined,status:'pending'})}/></label>
             <Checks rows={arith.checks.filter(x=>c.occurrences.includes(x.index)||c.occurrences.includes(x.stated_index))}/>
             <Numbers session={session} quote={turns[c.occurrences[0]].text} save={formula=>update(i,{formula})}/>
             {c.formula&&<p><b>Arithmetic only</b> · {c.formula}</p>}
@@ -293,6 +319,12 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
               <small>{p.publisher}{p.local?' · Sri Lankan site':''}{p.language?' · '+(SCRIPT[p.language]||p.language):''} · {dateText(p.published)} · retrieved {p.retrieved_at}{meta.event&&p.published&&p.published.slice(0,10)>meta.event?' · after the recording date':''}</small>
               {p.duplicate_of&&<small>Same passage as {p.duplicate_of} · syndicated copies count once</small>}
               <p lang={scriptOf(p.excerpt||p.snippet)}>{p.excerpt||p.snippet}</p>
+              {p.overlap&&<div className="pc-overlap">
+                {!!p.overlap.matched.length&&<small>Figures also found · {p.overlap.matched.join(', ')}</small>}
+                {!!p.overlap.absent.length&&<small>Figures not found in this excerpt · {p.overlap.absent.join(', ')}</small>}
+                {!!p.overlap.shared.length&&<small>Shared terms · {p.overlap.shared.join(' · ')}</small>}
+                <small>Text overlap alone cannot confirm the claim. Check the period, subject, units and direction.</small>
+              </div>}
               <small>{p.locator||'Snippet only · excluded from verdicts'}</small>
               {p.excerpt&&<label className="pc-check"><input type="checkbox" checked={c.selected.includes(p.id)}
                 onChange={e=>update(i,{decision:undefined,status:'pending',selected:e.target.checked?[...c.selected,p.id]:c.selected.filter(s=>s!==p.id)})}/>Use this passage in the evidence review</label>}
@@ -307,23 +339,29 @@ export function Political({report,session,seek,maximum,busy,setBusy,save,correct
             <label>Manual review notes<input value={c.note} onChange={e=>update(i,{note:e.target.value})}/></label>
           </>}
         </article>)}
-        {standard&&<div className="budget">
+        {standard&&<div className="budget" id="pc-budget">
           <h2><ShieldCheck/> GPT-6.3 Astra · {usd(spent)} spent</h2>
           <label>Upload limit in US cents (1–{maximum})<input type="number" min="1" max={maximum} value={limit||''} onChange={e=>{reset();setLimit(Number(e.target.value))}}/></label>
           {!!claims.length&&<button className="outline" disabled={!targets.length||!billable} onClick={()=>estimate('verify')}>Estimate verification · {targets.length} claims</button>}
-          <small>One shared limit for extraction and verification. Up to 3 calls per upload. Select page passages before verification.</small>
+          <small>One shared limit for speaking review, extraction and verification. Up to 3 calls per upload. Select page passages before verification.</small>
           {price&&<>
-            <p>{price.stage==='extract'?'Extract claims':'Verify claims'} · Estimated {usd(price.estimated_usd)} · Reserve {usd(price.maximum_usd)}</p>
+            <p>{priceLabel} · Estimated {usd(price.estimated_usd)} · Reserve {usd(price.maximum_usd)}</p>
             {!price.allowed?<p>Budget or request limit reached. Reduce your selection or continue manually.</p>:!price.configured&&!price.cached?<p>OpenAI key missing. Continue manually.</p>:<>
               <label className="pc-check"><input type="checkbox" checked={approved} onChange={e=>setApproved(e.target.checked)}/>
                 {price.cached?'Reuse this result at no charge.':'Approve sending confirmed turns, context and earlier excerpt'+(price.stage==='verify'?', selected claims and evidence':'')+' to Astra within this budget.'}</label>
-              <button className="primary" disabled={!approved} onClick={confirm}>{price.stage==='extract'?'Extract claims':'Verify evidence'}</button>
+              <button className="primary" disabled={!approved} onClick={confirm}>{priceLabel}</button>
             </>}
           </>}
         </div>}
         {extraction?.answers.map((a,i)=><article key={i}><h3>Answer coverage · {a.coverage}</h3>{jump(a.question)}{jump(a.response)}<p>{a.explanation}</p></article>)}
 
         <h3><GitCompare/> 3 · Consistency</h3>
+        {!!arith.earlier?.length&&<details><summary>Related passages from the earlier statement · {arith.earlier.length}</summary>
+          {jump(-1)}{arith.earlier.map(r=><article key={r.index}>{jump(r.index)}
+            <small>Shared terms · {r.shared.join(' · ')}</small>
+            {!!r.absent.length&&<small>Figures not found in the earlier excerpt · {r.absent.join(', ')}</small>}
+            <button className="outline" onClick={()=>setPair([-1,r.index])}>Compare these statements</button></article>)}
+        </details>}
         <small>Compare dates, populations and definitions. A discrepancy alone does not show which statement is accurate or establish intent.</small>
         <div className="pc-grid">{pair.map((n,i)=><div key={i}><select aria-label={'Statement '+(i+1)} value={n} onChange={e=>setPair(pair.map((x,j)=>j===i?Number(e.target.value):x))}>
           {!!meta.earlier&&<option value={-1}>Earlier excerpt</option>}

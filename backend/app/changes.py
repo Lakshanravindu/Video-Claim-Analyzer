@@ -2,6 +2,8 @@
 speaker's own usable windows in this clip. There is no combined index and no emotional label."""
 import statistics
 
+from .movement import SIGNALS
+
 WINDOW, STRIDE, MIN_WINDOWS, MIN_COVERAGE = 15.0, 5.0, 5, 0.5
 VISUAL = {"camera_facing", "face_visible", "head_yaw", "brow_movement", "gesture_rate", "shoulder_movement"}
 # Provisional minimum practical changes. Not yet calibrated on annotated clips.
@@ -15,6 +17,13 @@ LABELS = {"pace_wpm": "Pace", "pauses": "Pauses", "pitch_hz": "Median pitch", "l
           "camera_facing": "Camera-facing time (approximate)", "face_visible": "Face visibility",
           "head_yaw": "Head turn", "brow_movement": "Eyebrow movement", "gesture_rate": "Hand gestures",
           "shoulder_movement": "Shoulder movement"}
+
+
+for key, (label, _, threshold) in SIGNALS.items():
+    VISUAL.add(key)
+    MIN_CHANGE[key] = threshold
+    UNITS[key] = "mean blendshape score"
+    LABELS[key] = label
 
 
 def windows(duration):

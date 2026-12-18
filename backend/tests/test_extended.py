@@ -152,3 +152,12 @@ def test_gesture_windows_feed_change_markers():
     rate = {w["start_sec"]: w["value"] for w in features["gesture_rate"]}
     assert rate[0.0] == 4.0 and rate[15.0] == 0 and rate[40.0] == 0
     assert "gesture_rate" in changes.VISUAL and changes.MIN_CHANGE["gesture_rate"] > 0
+
+
+def test_face_model_route_serves_installed_model_or_404(client, tmp_path, monkeypatch):
+    missing = tmp_path / "none.task"
+    monkeypatch.setattr(vision, "MODEL", missing)
+    assert client.get("/api/vision/face-model").status_code == 404
+    missing.write_bytes(b"model-bytes")
+    r = client.get("/api/vision/face-model")
+    assert r.status_code == 200 and r.content == b"model-bytes"

@@ -18,7 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / "backend/.env")
-from . import advanced, lang, plan, presets, media, search, speech, coaching, facts, claims, pipeline, vision, schemas, coverage, quotes
+from . import advanced, lang, plan, presets, media, search, speech, coaching, facts, claims, pipeline, vision, schemas, coverage, quotes, scorecard
 
 TTL = int(os.getenv("JOB_TTL_MINUTES", "30")) * 60
 TEMP = ROOT / ".cache" / "jobs"
@@ -254,6 +254,18 @@ async def estimate(key: str, request: Request, body: coaching.Review):
 async def coach(key: str, request: Request, body: coaching.Approval):
     job = standard(key, request)
     return await job.ledger.confirm(body)
+
+
+@app.post("/api/jobs/{key}/scorecard/estimate")
+async def scorecard_estimate(key: str, request: Request, body: scorecard.Request):
+    job = standard(key, request)
+    return scorecard.preview(job.ledger, job.result, body)
+
+
+@app.post("/api/jobs/{key}/scorecard")
+async def scorecard_confirm(key: str, request: Request, body: coaching.Approval):
+    job = standard(key, request)
+    return await job.ledger.confirm(body, stage="scorecard")
 
 
 def political(key, request, paid=False):

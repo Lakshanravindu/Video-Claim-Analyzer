@@ -282,6 +282,42 @@ class Base(Model):
         return self
 
 
+Category = Literal["eye_contact", "body_language", "voice", "content"]
+
+
+class CardScore(Model):
+    key: Category
+    score: int | None = Field(ge=0, le=100)
+    summary: Text
+
+
+class CardSegment(Span):
+    segment: int = Field(ge=0)
+    eye_contact: int | None = Field(ge=0, le=100)
+    body_language: int | None = Field(ge=0, le=100)
+    voice: int | None = Field(ge=0, le=100)
+    content: int | None = Field(ge=0, le=100)
+
+
+class CardItem(Span):
+    category: Category
+    kind: Short
+    label: Short
+    text: Text
+    note: Text
+    tip: Text
+
+
+class Scorecard(Model):
+    """Interview report card from Astra, scored from measurements and transcript text only."""
+    overall: int | None = Field(ge=0, le=100)
+    categories: list[CardScore] = Field(max_length=4)
+    segments: list[CardSegment] = Field(max_length=500)
+    good: list[CardItem] = Field(max_length=5)
+    fix: list[CardItem] = Field(max_length=6)
+    dropped: int = Field(ge=0)
+
+
 class PlanStep(Model):
     focus: Short
     exercise: Short
@@ -292,6 +328,7 @@ class PlanStep(Model):
 class PracticeReport(Base):
     mode: Literal["practice"]
     coaching: Coaching | None
+    scorecard: Scorecard | None = None
     question: Text
     # Checklist items the speaker ticked in their self-review (STAR for behavioral interviews).
     star_checklist: list[Short] = Field(default_factory=list, max_length=12)

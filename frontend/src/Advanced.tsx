@@ -81,7 +81,7 @@ type Quote={quote_id:string;digest:string;estimated_usd:number;maximum_usd:numbe
 
 /** Shared approval flow: preview the excerpt, estimate the cost, then send it once. */
 export function ExcerptSender({purpose,claim,start,end,tracks,frames,file,url,session,maximum,busy,setBusy,onResult,label}:{
-  purpose:'transcript'|'visual';claim?:string;start:number;end:number;tracks:Track[];frames:number;file:File;url:string
+  purpose:'transcript'|'visual'|'pronunciation';claim?:string;start:number;end:number;tracks:Track[];frames:number;file:File;url:string
   session:Session;maximum:number;busy:boolean;setBusy:(b:boolean)=>void;onResult:(r:any)=>void;label:string}){
   const [built,setBuilt]=useState<Built>()
   const [quote,setQuote]=useState<Quote>()

@@ -43,3 +43,12 @@ test('uses cited decisions only and resolves overlaps without hiding disagreemen
   assert.equal(evidenceAt(p,10).here.length,0)
   assert.equal(evidenceAt({...p,confirmed:false},0).all.length,0)
 })
+
+test('live timing excludes future words, ignores full-clip ratings and resets on rewind',()=>{
+  const now=t=>assess(report,state,undefined,t)
+  assert.equal(now(20).words,0)
+  assert.equal(now(22).words,4)
+  assert.equal(now(22).score,null)
+  assert.equal(now(36).score,100)
+  assert.equal(now(5).score,null)
+})

@@ -136,19 +136,20 @@ export function ReportCard({report,session,maximum,card,setCard,seek,busy,setBus
         <div><h2>{grade(card.overall)}</h2>
           <p>{isSpeech?'Overall delivery score from AI for the speaker\'s turns, based on measurements and the transcript. It does not judge whether claims are true; see below.':
             'Overall interview score from AI, based on your measurements and transcript. Your video and face were not sent.'}</p></div></div>
+      {!isSpeech&&card.rated_weight!=null&&<p>Clarity · {card.clarity??'—'} / 100 · {card.rated_weight}% of the rubric rated. Content 30%, clarity 20%, body language 15%, camera focus 10%, pace and fluency 10%. Pronunciation (15%) needs a separate audio check and is excluded from this average.</p>}
       <div className="cc-cats">{categoriesFor(report.mode).map(([key,name])=>{const c=card.categories.find(x=>x.key===key);const Icon=ICONS[key]
         return <div key={key} className={tone(c?.score??null)}><span><Icon/>{name}</span><strong>{c?.score??'—'}<small> / 100</small></strong>
           <p>{c?.score==null?'Not enough evidence in this recording.':c.summary}</p></div>})}</div>
       {!!card.fix.length&&<><h3><CircleX/> Fix these</h3><ul className="cc-list">{card.fix.map((x,i)=>row(x,i,false))}</ul></>}
       {!!card.good.length&&<><h3><CircleCheck/> Keep doing</h3><ul className="cc-list">{card.good.map((x,i)=>row(x,i,true))}</ul></>}
       {card.dropped>0&&<small>{card.dropped} AI note{card.dropped>1?'s were':' was'} left out because its moment or quote could not be checked against this recording.</small>}
-    </>:<div className="cc-ask">
+    </>:free?null:<div className="cc-ask">
       <h2><Sparkles/> {isSpeech?'Get delivery scores':'Get your interview scores'}</h2>
       <p>{isSpeech?'AI scores professional delivery, body language and message clarity of the speaker\'s turns, then lists strengths and weak moments, each with a moment to replay.':
         'AI scores your eye contact, body language, voice and answer content, then lists what to fix and what to keep, each with a moment to replay.'}</p>
-      {isSpeech&&!turns?<><p className="cc-note"><Info/>First mark which turns are the speaker's in Fact-check, step 1. Interviewer and audience turns are not scored.</p>
+      {isSpeech&&!turns&&!free?<><p className="cc-note"><Info/>First mark which turns are the speaker's in Fact-check, step 1. Interviewer and audience turns are not scored.</p>
         {go&&<button className="outline" onClick={()=>go('claims')}>Mark speaker turns</button>}</>:
-      free?<p className="cc-note"><Info/>AI scores need Standard mode. Start a new analysis and choose Standard. Free mode shows the measurements below.</p>:
+      free?<p className="cc-note"><Info/>Optional AI review is off. Local feedback is available below.</p>:
       !quote?<button className="primary" disabled={busy||!session||(isSpeech&&!turns?.length)} onClick={estimate}>{busy?<LoaderCircle className="spin"/>:<Sparkles/>}Check the cost</button>:<>
         <p className="cc-note"><Info/>Sends {isSpeech?'the speaker\'s turns of the transcript':'your transcript'} and the measurements below to OpenAI. The video, audio and face are not sent.
           Estimated {usd(quote.estimated_usd)}, at most {usd(quote.maximum_usd)} (limit {usd(quote.limit_usd)}).</p>

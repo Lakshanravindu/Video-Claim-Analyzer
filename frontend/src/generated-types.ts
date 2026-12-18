@@ -225,6 +225,8 @@ export type Rating = {
 }
 export type Scorecard = {
   overall: number | null
+  clarity?: number | null
+  rated_weight?: number | null
   categories: CardScore[]
   segments: CardSegment[]
   good: CardItem[]

@@ -1,0 +1,120 @@
+{
+  "version": "1.1",
+  "count": {
+    "samples": 99,
+    "matrix": [
+      [
+        16,
+        0,
+        0
+      ],
+      [
+        10,
+        41,
+        0
+      ],
+      [
+        6,
+        1,
+        25
+      ]
+    ],
+    "correct": 82,
+    "presence_precision": 1.0,
+    "presence_recall": 0.8072,
+    "single_precision": 0.9762,
+    "single_recall": 0.8039,
+    "multiple_as_single": 1,
+    "usable_single": 41,
+    "unsafe_single": 0
+  },
+  "audit": {
+    "samples": 50,
+    "matrix": [
+      [
+        9,
+        0,
+        0
+      ],
+      [
+        4,
+        21,
+        0
+      ],
+      [
+        3,
+        0,
+        13
+      ]
+    ],
+    "correct": 43,
+    "presence_precision": 1.0,
+    "presence_recall": 0.8293,
+    "single_precision": 1.0,
+    "single_recall": 0.84,
+    "multiple_as_single": 0,
+    "usable_single": 21,
+    "unsafe_single": 0
+  },
+  "movement_timestamps": {
+    "eye_closure": {
+      "samples": 34,
+      "positives": 3,
+      "hits": 3,
+      "unavailable": [],
+      "missed": [],
+      "extra": [],
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "lip_corner": {
+      "samples": 34,
+      "positives": 6,
+      "hits": 6,
+      "unavailable": [],
+      "missed": [],
+      "extra": [],
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "brow_lower": {
+      "samples": 34,
+      "positives": 6,
+      "hits": 6,
+      "unavailable": [],
+      "missed": [],
+      "extra": [],
+      "precision": 1.0,
+      "recall": 1.0
+    }
+  },
+  "eyelid_events": {
+    "head-turns": {
+      "labeled": 19,
+      "found": 19,
+      "emitted": 19,
+      "extra": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "missed": [],
+      "extra_sec": []
+    },
+    "podium-speech": {
+      "labeled": 12,
+      "found": 12,
+      "emitted": 13,
+      "extra": 1,
+      "precision": 0.9231,
+      "recall": 1.0,
+      "f1": 0.96,
+      "missed": [],
+      "extra_sec": [
+        [
+          68.73,
+          68.87
+        ]
+      ]
+    }
+  }
+}

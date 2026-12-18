@@ -21,13 +21,16 @@ export function LiveWhileAnalyzing({video,parts,now,playing}:{video:RefObject<HT
   const voice=live.clarity==null?'—':live.clarity<QUIET_SNR?'Quiet':'Clear'
   const pace=live.rate==null?'—':live.rate>FAST_RATE?'Fast':'Steady'
   return <div className="sp-live" aria-live="polite">
-    <h3><Radio/> Live while it analyses</h3>
+    <h3><Radio/> Live analysis</h3>
     {!playing&&now<.5&&<p>Play the video now. Readings appear as it plays; scores follow when the analysis is done.</p>}
     <div className="cue-strip">
       <span><Volume2/>Voice <b>{voice}</b></span>
       <span><Gauge/>Pace <b>{pace}</b><small>approx.</small></span>
       <span><Eye/>Facing camera <b>{live.faces!==1?'—':live.facing==null?'—':Math.round(live.facing*100)+'%'}</b></span>
     </div>
+    <div className="focus-graph"><small>Live voice level</small><svg role="img" aria-label="Playing audio level" viewBox="0 0 320 44">
+      {live.trace.map((v,i)=><path key={i} stroke="#2462dc" strokeWidth="2.5" d={'M'+(318-4*(live.trace.length-1-i))+' '+(22-v*21)+'v'+42*v}/>)}
+    </svg></div>
     <div className="sp-caption">
       {caption.text?<q>{caption.text}</q>:
         <small>{caption.waiting?'Transcribing… text is ready up to '+clock(caption.reached):'No speech at this moment.'}</small>}
@@ -52,12 +55,6 @@ export function SpeechExtras({political,quotes,seek,go}:{political?:PoliticalSta
             <div><span className="cc-chip">{evidenceLabel(v)}</span><strong>{c.proposition}</strong>{c.explanation&&<p>{c.explanation}</p>}</div></li>})}</ul>
       </>}
     <button className="outline" onClick={()=>go('claims')}>Open fact-check <ArrowRight/></button>
-    <h3><MessageSquareQuote/> In the speaker's own words</h3>
-    {quotes.length?<ul className="cc-list">{quotes.slice(0,4).map((q,i)=><li key={i}>
-      <button className="cc-time" onClick={()=>seek(q.start_sec)} aria-label={'Replay at '+clock(q.start_sec)}><Play/>{clock(q.start_sec)}</button>
-      <div><strong>“{q.original}”</strong></div></li>)}</ul>:
-      <p>No quotes saved yet. Choose the speaker's key sentences in Quotes.</p>}
-    <button className="outline" onClick={()=>go('words')}>Open quotes <ArrowRight/></button>
   </>
 }
 

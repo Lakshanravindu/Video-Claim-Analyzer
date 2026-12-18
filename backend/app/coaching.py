@@ -17,7 +17,7 @@ MODEL = "gpt-6.3-astra"
 UNIT = 10_000_000
 OUTPUT_LIMIT = 1800
 MAX_CALLS = 3
-MAX_CENTS = min(100, max(1, int(os.getenv("MAX_VIDEO_COST_CENTS", "30"))))
+MAX_CENTS = min(100, max(1, int(os.getenv("MAX_VIDEO_COST_CENTS", "50"))))
 WEIGHTS = presets.PRESETS["interview"]["weights"]
 Dimension = Literal[tuple(presets.DIMENSIONS)]
 

@@ -156,3 +156,11 @@ def test_speech_review_scores_only_chosen_turns_and_never_eye_contact():
 def test_speech_review_rejects_turns_outside_the_recording():
     with pytest.raises(Exception, match="Choose segments"):
         scorecard.payload(political(), scorecard.Request(limit_cents=30, segments=[9]))
+
+
+def test_interview_rubric_and_missing_camera():
+    r = dict(result(), mode="practice")
+    out = scorecard.grounded(card(clarity=90), r, scorecard.evidence(r))
+    assert out["rated_weight"] == 60
+    assert out["overall"] == 77
+    assert scorecard.interview_average(dict(clarity=80, voice=70)) == (None, 30)

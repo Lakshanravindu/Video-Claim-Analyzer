@@ -80,7 +80,7 @@ function cardHtml(c:T.Scorecard,practice:boolean){
   const cats=c.categories.filter(x=>practice||x.key!=='eye_contact')
   const item=(x:T.CardItem)=>`${at(x)} · <b>${esc(name(x.category))}</b> · ${text(x.label)}${x.text?' · “'+text(x.text)+'”':''}<br>${text(x.note)}${x.tip?` <i>${practice?'Try: ':''}${text(x.tip)}</i>`:''}`
   return section(practice?'Report card':'Speech review',
-    `<p class="score"><b>Overall ${c.overall==null?'—':c.overall+' / 100'}</b> · AI scores from the measurements and transcript text${practice?'':' of the speaker\'s turns'}. They never judge honesty, emotions or whether a claim is true.</p>
+    `<p class="score"><b>Overall ${c.overall==null?'—':c.overall+' / 100'}</b> ${c.rated_weight==null?'':' · '+c.rated_weight+'% rated · Clarity '+(c.clarity??'—')+' / 100 · Pronunciation assessed separately'} · AI scores from the measurements and transcript text${practice?'':' of the speaker\'s turns'}. They never judge honesty, emotions or whether a claim is true.</p>
     <table><thead><tr><th>Category</th><th>Score</th><th>Summary</th></tr></thead><tbody>${
       cats.map(x=>`<tr><td>${esc(name(x.key))}</td><td>${x.score==null?'—':x.score}</td><td>${x.score==null?'Not enough evidence.':text(x.summary)}</td></tr>`).join('')}</tbody></table>
     <h3>${practice?'Fix these':'Weak moments'}</h3>${list(c.fix.map(item))}

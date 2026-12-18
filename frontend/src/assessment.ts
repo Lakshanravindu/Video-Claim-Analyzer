@@ -14,7 +14,7 @@ const clamp=(n:number)=>Math.round(Math.min(100,Math.max(0,n)))
 const grade=(score:number|null)=>score==null?'Insufficient data':score>=85?'Strong':score>=70?'Good':score>=50?'Developing':'Needs review'
 
 // Only time spans belonging to the selected speaker are joined. Excluded turns break a run.
-export function assess(report:Report,state?:PoliticalState,work?:Work):Assessment{
+export function assess(report:Report,state?:PoliticalState,work?:Work,until=Infinity):Assessment{
   const practice=report.mode==='practice'
   const rows=practice?work?.rows:state?.turns
   const scope=practice?'Selected answer':state?.confirmed?'Confirmed speaker':'Whole clip'
@@ -27,7 +27,7 @@ export function assess(report:Report,state?:PoliticalState,work?:Work):Assessmen
     if(rows?.[i]&&rows[i].text!==s.text)approximate=true
     if(!join)runs.push([])
     join=true
-    runs[runs.length-1].push(...s.words.filter(w=>w.text.trim()&&w.end_sec>=w.start_sec))
+    runs[runs.length-1].push(...s.words.filter(w=>w.end_sec<=until&&w.text.trim()&&w.end_sec>=w.start_sec))
   })
   const sp=report.delivery?.speech
   const words=runs.reduce((n,r)=>n+r.length,0)
@@ -59,7 +59,7 @@ export function assess(report:Report,state?:PoliticalState,work?:Work):Assessmen
   const unusual=rates.reduce((best,n,i)=>Math.abs(n-avg)>Math.abs(rates[best]-avg)?i:best,0)
   const gaps=seconds?longGap/seconds:0
   const parts:Part[]=content.map(([key,name,weight])=>{
-    const r=state?.confirmed?state.ratings?.find(x=>x.dimension===key):undefined
+    const r=until===Infinity&&state?.confirmed?state.ratings?.find(x=>x.dimension===key):undefined
     return {key,name,weight,value:r?r.rating*25:null,detail:r?.reason||'Needs a cited language review.',
       at:r?state?.turns[r.segment]?.start_sec:undefined,quote:r?.quote}
   })
@@ -77,7 +77,7 @@ export function assess(report:Report,state?:PoliticalState,work?:Work):Assessmen
   const coverage=used.reduce((n,p)=>n+p.weight,0)
   const score=coverage>=20?Math.round(used.reduce((n,p)=>n+p.weight*p.value!,0)/coverage):null
   const common={words,seconds,approximate,scope}
-  const fb=practice&&!work?.stale?work?.receipt?.feedback:null
+  const fb=until===Infinity&&practice&&!work?.stale?work?.receipt?.feedback:null
   if(fb&&fb.score!=null){
     const weights=(fb as {weights?:Record<string,number>}).weights||{}
     return {...common,score:Math.round(fb.score),label:grade(fb.score),kind:'coaching',coverage:fb.rated_weight,

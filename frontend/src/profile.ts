@@ -1,4 +1,4 @@
-import type {CommunicationProfile,ProfileSnapshot,ProfileMoment,AnswerPoint,Span} from './generated-types'
+import type {CommunicationProfile,ProfileSnapshot,ProfileMoment,AnswerPoint,Span,Scorecard} from './generated-types'
 import type {Report} from './api'
 import type {PoliticalState} from './report'
 import type {Assessment} from './assessment'
@@ -7,7 +7,7 @@ import type {Movement} from './Live'
 const pct=(v:number)=>Math.round(100*v)+'%'
 const num=(v:number)=>Number(v.toFixed(2))
 export function makeProfile(raw:Report, a:Assessment, political:PoliticalState|undefined, answers:AnswerPoint[],
-  earlier:ProfileSnapshot[],generated_at:string):CommunicationProfile{
+  earlier:ProfileSnapshot[],generated_at:string,card?:Scorecard|null):CommunicationProfile{
   const d=raw.delivery, f=d?.face,b=d?.body,s=d?.speech,v=d?.voice
   const movement:Movement|undefined=f?.movement
   const practice=raw.mode==='practice'
@@ -18,7 +18,9 @@ export function makeProfile(raw:Report, a:Assessment, political:PoliticalState|u
     language:raw.language_review?.language||s?.language||raw.profile.language,
     duration:raw.duration_sec,pace:s?.wpm??null,camera:f?.camera_facing_fraction??null,
     pauses_min:s?.pauses?.count==null?null:num(60*s.pauses.count/raw.duration_sec),
-    score:a.score,basis:(a.kind==='timing'?'Timing only':a.kind==='rubric'?'Speaking rubric':'Practice rubric v1.0')+context,scope:a.scope,rated_weight:a.score==null?0:a.coverage}
+    score:a.score,basis:(a.kind==='timing'?'Timing only':a.kind==='rubric'?'Speaking rubric':'Practice rubric v1.0')+context,scope:a.scope,rated_weight:a.score==null?0:a.coverage,
+    ai_overall:card?.overall??null,ai_categories:card?Object.fromEntries(['eye_contact','body_language','voice','content']
+      .map(k=>[k,card.categories.find(c=>c.key===k)?.score??null])) as ProfileSnapshot['ai_categories']:null}
   const observations:string[]=[],strengths:string[]=[],review:string[]=[],moments:ProfileMoment[]=[]
   const add=(span:Span|undefined,label:string,detail:string)=>{
     if(!span||span.start_sec>=raw.duration_sec)return

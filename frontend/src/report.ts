@@ -117,7 +117,7 @@ export function buildReport(o:{earlier?:T.ProfileSnapshot[];assessment?:Assessme
   const visual:T.VisualCheck[]=(o.visual||[]).map(({explanation:_,...v})=>v)
   const generated_at=new Date().toISOString()
   const answer_points=answerPoints(o.points,o.responses)
-  const profile=o.assessment?makeProfile(raw,o.assessment,o.political,answer_points,o.earlier||[],generated_at):null
+  const profile=o.assessment?makeProfile(raw,o.assessment,o.political,answer_points,o.earlier||[],generated_at,o.scorecard):null
   const common={profile,schema_version:SCHEMA_VERSION as '1.1',measurement_version:d?.measurement_version||'none',
     generated_at,duration_sec:duration,tier:raw.tier as T.Report['tier'],
     answer_points,cross_checks:cross,visual_checks:visual,skipped_checks:skipped,

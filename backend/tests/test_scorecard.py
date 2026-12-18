@@ -115,3 +115,12 @@ def test_a_report_with_a_scorecard_validates_and_rejects_bad_scores():
 
 def card_json():
     return card()
+
+
+def test_the_estimate_assumes_a_full_card_of_output():
+    from backend.app import coaching
+    ledger = coaching.Ledger()
+    quote = scorecard.preview(ledger, result(), scorecard.Request(limit_cents=30))
+    request, _ = scorecard.payload(result(), scorecard.Request(limit_cents=30))
+    text = len(json.dumps(request, ensure_ascii=False, sort_keys=True).encode())
+    assert quote["estimated_usd"] * coaching.UNIT == pytest.approx((text // 3) * 80 + scorecard.EXPECTED_OUTPUT * 400)

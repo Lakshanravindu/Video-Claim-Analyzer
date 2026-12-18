@@ -21,6 +21,8 @@ COMMON = frozenset("a an and are as at be but by do for from had has have he her
 LONG_PAUSE = 2.0     # pauses inside the answer at least this long are listed
 PER_KIND = 40
 OUTPUT_LIMIT = 3000
+# A 4-minute, 54-segment answer used 2,022 output tokens including reasoning; the estimate assumes this.
+EXPECTED_OUTPUT = 2100
 LABELS = dict(away="Looked away from the camera", filler="Filler word", repeat="Repeated words",
               pause="Long pause", unclear="Possibly unclear word", gesture="Hand gesture",
               posture="Posture shift", nod="Head nod")
@@ -220,4 +222,5 @@ def grounded(raw, result, marks):
 
 def preview(ledger, result, body):
     request, marks = payload(result, body)
-    return ledger.quote(request, body.limit_cents, "scorecard", lambda raw: grounded(raw, result, marks))
+    return ledger.quote(request, body.limit_cents, "scorecard", lambda raw: grounded(raw, result, marks),
+                        expected_output=EXPECTED_OUTPUT)

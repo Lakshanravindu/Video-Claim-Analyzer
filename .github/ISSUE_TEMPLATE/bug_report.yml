@@ -1,0 +1,48 @@
+name: Bug report
+description: Something does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not attach real recordings, transcripts, screenshots of faces or API keys. Describe the input instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Interview Coach
+        2. Record a 20 second answer
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Interview Coach
+        - Political Analysis
+        - Facial expressions
+        - Reports and PDF export
+        - Setup and installation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: Windows 11, Chrome 140, Python 3.11, Node 24
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error messages
+      description: Remove any personal details before pasting.
+      render: text

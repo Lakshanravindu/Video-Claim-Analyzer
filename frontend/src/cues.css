@@ -10,3 +10,4 @@
 .cue-strip svg{width:16px;height:16px}
 .cue-strip small{color:#94a3b8}
 .cue-toggle{display:flex;gap:6px;align-items:center;font-size:14px;color:#475569}
+.cam-hint{margin:4px 0;padding:8px 12px;border-radius:10px;background:#fff7ed;color:#9a3412;font-size:14px;max-width:520px;text-align:center}

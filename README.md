@@ -32,4 +32,6 @@ Select Sinhala or English explanations in the recording settings. The interface 
 
 Initial processing runs locally. Keep the service on loopback. The optional settings in `backend/.env.example` include `OPENAI_API_KEY` for AI reviews and `TAVILY_API_KEY` for search. Restart the server after changing settings. The default model budget is 50 US cents per recording. Search credits are separate. Review each quote before approval. A pronunciation request includes the approved sound excerpt and target word. Text review can include your question, role, reviewed transcript, timing and summary measurements. Exports can contain identifying quotes, even with the transcript unchecked.
 
-[Requirements](docs/PRODUCT_REQUIREMENTS.md) · [Architecture](docs/ARCHITECTURE.md) · [Scoring](docs/SCORING_SYSTEM.md) · [Fact checking](docs/FACT_CHECKING.md) · [Validation](docs/ACCURACY_TESTS.md) · [Implementation](docs/IMPLEMENTATION_PLAN.md)
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT license](LICENSE).

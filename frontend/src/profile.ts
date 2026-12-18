@@ -57,7 +57,7 @@ export function makeProfile(raw:Report, a:Assessment, political:PoliticalState|u
       ' The tracker recorded '+(f.nods??0)+' nod-like movements.')
     add(f.nod_spans?.[0],'Head movement','Nod-like movement. Its meaning depends on context.')
   }else review.push('Insufficient single-face footage. Facial measurements cannot be attributed to a speaker.')
-  if(movement?.signals?.eye_closure)review.push('Brief eyelid closures and brow changes can be missed. Replay the video and avoid using these intervals as blink counts.')
+  if(movement?.signals?.eye_closure)review.push('Eyelid closure intervals include blinks and some partial closures. Replay the video before counting them.')
   if(f&&f.multiple_faces_fraction>0)review.push('Multiple faces appear in '+pct(f.multiple_faces_fraction)+' of frames. The tracker can miss additional people, especially in profile or low light.')
   if(b&&b.valid>=10){
     observations.push('Shoulders were visible in '+pct(b.upper_body_visible_fraction)+' of samples. '+

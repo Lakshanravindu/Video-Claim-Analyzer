@@ -17,6 +17,8 @@ SHOULDERS, WRISTS = (11, 12), (15, 16)
 SEEN = 0.5   # minimum landmark visibility and presence
 LOOK = ("eyeLookOutLeft", "eyeLookOutRight", "eyeLookInLeft", "eyeLookInRight",
         "eyeLookUpLeft", "eyeLookUpRight", "eyeLookDownLeft", "eyeLookDownRight")
+# Face-mesh indices per eye (person's left, then right): two corners, then two upper and two lower lid points.
+EYELIDS = ((362, 263, 385, 387, 380, 373), (33, 133, 160, 158, 144, 153))
 
 
 def available():
@@ -107,6 +109,8 @@ def describe(found, rgb):
     box = [max(0.0, min(xs)), max(0.0, min(ys)), min(1.0, max(xs)), min(1.0, max(ys))]
     shapes = {c.category_name: float(c.score) for c in (found.face_blendshapes or [[]])[0]}
     row = dict(faces=1, box=box, shapes=shapes)
+    if len(points) > max(max(e) for e in EYELIDS):
+        row["eyes"] = eyelid_opening(points, *rgb.shape[1::-1])
     if found.facial_transformation_matrixes:
         row["yaw"], row["pitch"], row["roll"] = angles(found.facial_transformation_matrixes[0])
     h, w = rgb.shape[:2]
@@ -115,9 +119,20 @@ def describe(found, rgb):
     return row
 
 
+def eyelid_opening(points, width, height):
+    """Eye aspect ratio per eye: mean lid gap over corner distance, in pixels. Near 0 when closed."""
+    def gap(a, b):
+        return math.hypot((points[a].x - points[b].x) * width, (points[a].y - points[b].y) * height)
+    result = []
+    for inner, outer, up1, up2, low1, low2 in EYELIDS:
+        span = gap(inner, outer)
+        result.append(round((gap(up1, low1) + gap(up2, low2)) / (2 * span), 4) if span > 0 else None)
+    return result
+
+
 def camera_facing(row):
     """Near-camera estimate. Approximate: notes, teleprompters and side cameras confound it."""
-    if row.get("faces") != 1 or "yaw" not in row:
+    if row.get("faces") != 1 or "yaw" not in row or row.get("eyes_closed"):
         return None
     if not any(k in row["shapes"] for k in LOOK) or min(row["shapes"].get("eyeBlink"+side, 0) for side in ("Left", "Right")) > 0.55:
         return None

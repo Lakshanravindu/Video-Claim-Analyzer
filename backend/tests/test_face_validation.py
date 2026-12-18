@@ -31,7 +31,7 @@ def test_recent_group_dark_and_small_face_withhold_individual_readings(monkeypat
     for i in (0, 1, 3, 4):
         face = rows[i]["face"]
         assert vision.camera_facing(face) is None and not movement.scores(face) and "yaw" not in face
-    assert movement.scores(rows[2]["face"]) == {"jaw_open": .8}
+    assert movement.scores(rows[2]["face"]) == {"jaw_open": .8, "_box": (.2, .2, .6, .6)}
     result = pipeline.summarize_faces(rows)
     assert result["usable"] == result["gaze_samples"] == 1
     assert result["valid"] == 4 and result["nods"] is None and result["camera_facing_fraction"] is None

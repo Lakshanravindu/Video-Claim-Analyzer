@@ -9,7 +9,7 @@ import numpy as np
 
 from . import audio, changes, media, movement, speech, vision
 
-VERSION = "1.0"
+VERSION = "1.1"
 FPS = 5.0
 
 
@@ -432,16 +432,27 @@ def measure(path, stats, segments, cancel, visual=True, language="auto", progres
         else:
             out["skipped"].append("Upper-body and gesture measurements: MediaPipe Pose Landmarker is not installed.")
         if faces_on:
+            moved = movement.summarize(samples, rate, speech_spans(words), duration) if frames else None
+            if moved:
+                jumps, closed = movement.unreliable(samples, rate, moved["events"])
+                for f in frames:
+                    face = f["face"]
+                    if f["t"] in jumps and face.get("faces") == 1:
+                        # A landmark fitting error: keep the face count, drop the head and eye readings.
+                        f["face"] = dict(faces=1, box=face["box"], face_brightness=face["face_brightness"],
+                                         shapes={}, excluded=True)
+                    elif any(a <= f["t"] < b for a, b in closed):
+                        face["eyes_closed"] = True
             out["face"] = summarize_faces(frames)
             if out["face"]:
-                out["face"]["movement"] = movement.summarize(samples, rate, speech_spans(words), duration)
+                out["face"]["movement"] = moved
         else:
             out["skipped"].append("Face, gaze and head measurements: MediaPipe Face Landmarker is not installed.")
         if stats.get("fps") and stats["fps"] < FPS:
             out["warnings"].append(f"Source frame rate {stats['fps']} fps is below the {FPS:g} fps sampling rate.")
     else:
         out["skipped"].append("Visual measurements skipped by the audio-only setting.")
-    out["skipped"].append("Blink counts: brief events need a higher-rate pass validated on annotated clips.")
+    out["skipped"].append("Blink rate: eyelid closure intervals are listed, but a per-minute rate has been checked on two labeled clips only.")
     if a.get("available"):
         out["voice"] = {k: v for k, v in a.items() if not k.startswith("_") and k not in ("series", "activity")}
         out["series"].update(a["series"])

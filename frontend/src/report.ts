@@ -34,7 +34,7 @@ export const LIMITATIONS=[
   'Delivery signals have many explanations. They do not indicate stress, fear, honesty or confidence.',
   'Visibility and coverage state how much data was measured. They are not accuracy percentages. Facial scores are model outputs, not muscle measurements.',
   'Change thresholds are provisional and not yet calibrated on annotated clips.',
-  'Camera-facing time is approximate. Blink counts are disabled until validated.',
+  'Camera-facing time is approximate. Eyelid closure intervals were checked on two labeled clips only. No blink rate is reported.',
   'Gesture, posture and nod counts describe movement only. They are never scored and do not show meaning or emotion.',
   'Filler counts may be incomplete because the recognizer can omit disfluencies.',
   'A self-report records the speaker\'s own account and does not establish a present internal state.',

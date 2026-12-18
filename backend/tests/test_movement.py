@@ -48,3 +48,40 @@ def test_absent_shapes_are_unavailable_and_do_not_count_toward_coverage():
     assert windows["brow_movement"][0]["coverage"] == 0
     assert windows["camera_facing"][0]["coverage"] == 0
     assert windows["head_yaw"][0]["coverage"] == 1
+
+
+def _row(t, eyes=(.3, .3), box=(.4, .2, .6, .5), **values):
+    return (t, dict(values, _box=box, _eyes=eyes), False)
+
+
+def test_eyelid_geometry_finds_one_sample_blink_and_ignores_narrowing():
+    rows = [_row(i/15, eyes=(.05, .06) if i == 40 else (.22, .23) if 60 <= i < 75 else (.3, .3),
+                 eye_closure=.1) for i in range(150)]
+    m = movement.summarize(rows, 15, [], 10)
+    closed = [e for e in m["events"] if e["metric"] == "eye_closure"]
+    assert [(round(e["start_sec"], 3), round(e["end_sec"], 3)) for e in closed] == [(2.667, 2.733)]
+    assert m["signals"]["eye_closure"]["threshold"] == movement.CLOSED
+
+
+def test_landmark_jumps_are_dropped_before_events():
+    rows = [_row(i/15, eyes=(.1, .1) if i == 40 else (.3, .3),
+                 box=(.4, .3, .6, .6) if i == 40 else (.4, .2, .6, .5)) for i in range(150)]
+    assert movement.unsteady(rows, 15) == {40/15}
+    m = movement.summarize(rows, 15, [], 10)
+    assert not m["events"] and m["valid"] == 149 and m["sampled"] == 150
+    jumps, closed = movement.unreliable(rows, 15, m["events"])
+    assert jumps == {40/15} and closed == []
+
+
+def test_brow_threshold_follows_clip_baseline():
+    rows = [_row(i/10, brow_lower=.28 if 50 <= i < 60 else .03, lip_press=.28 if 50 <= i < 60 else .03)
+            for i in range(100)]
+    m = movement.summarize(rows, 10, [], 10)
+    assert m["signals"]["brow_lower"]["threshold"] == .2 and m["signals"]["lip_press"]["threshold"] == .35
+    assert [e["metric"] for e in m["events"]] == ["brow_lower"]
+
+
+def test_pipeline_hides_gaze_while_eyes_closed():
+    face = dict(faces=1, yaw=0, pitch=0, shapes={"eyeLookUpLeft": .1}, eyes_closed=True)
+    assert vision.camera_facing(face) is None
+    assert vision.camera_facing(dict(face, eyes_closed=False)) is True

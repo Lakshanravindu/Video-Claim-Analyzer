@@ -62,7 +62,7 @@ function profileHtml(p:T.CommunicationProfile){
       p.moments.map(m=>`<tr><td>${at(m)}</td><td>${text(m.label)}</td><td>${text(m.detail)}</td></tr>`).join('')+'</tbody></table>':
       '<p>No reliable timestamps available.</p>')}
     ${p.movements.length?section('Facial movement summary',
-      '<small>Model intensities range from 0 to 1. Speech and gap columns show means during timed words and between speech spans. Intervals use provisional thresholds. Eyelid closure intervals are not blink counts.</small>'+
+      '<small>Model intensities range from 0 to 1. Speech and gap columns show means during timed words and between speech spans. Intervals use provisional thresholds. Eyelid closure is the share of the usual eye opening lost and can include partial closures.</small>'+
       '<table class="moves"><thead><tr><th>Movement</th><th>Median</th><th>Peak</th><th>Speech</th><th>Gap</th><th>Events</th><th>Seconds</th></tr></thead><tbody>'+
       p.movements.map(m=>`<tr><td>${text(m.label)}</td>${[m.median,m.peak,m.speech,m.gap,m.count,m.active_sec].map(v=>'<td>'+(v==null?'—':Number(v.toFixed(3)))+'</td>').join('')}</tr>`).join('')+'</tbody></table>'):''}
     ${prior.length?section('Recording comparison',

@@ -250,7 +250,7 @@ export function FaceDetails({face,tracking,meshOn,setMeshOn,available,status,mov
         <tbody>{Object.entries(movement.signals).map(([k,s])=><tr key={k}><td>{s.label}</td>
           {[s.median,s.peak,s.speech,s.gap,s.threshold].map((v,i)=><td key={i}>{fmt(v,3)}</td>)}<td>{s.count}</td><td>{fmt(s.active_sec,2)} s</td></tr>)}</tbody>
       </table></div>
-      <small>Intervals start at the provisional threshold and end when intensity drops by 0.10 below it or tracking breaks. Only intervals of at least 0.15 s are shown. Brief eyelid closures and brow changes can be missed. Do not use these intervals as blink counts.</small>
+      <small>Intervals start at the provisional threshold and end when intensity drops by 0.10 below it or tracking breaks. Eyelid closure compares the eyelid landmarks with this speaker's usual eye opening, so a single frame counts and blinks appear. Its median, peak and threshold show the share of the usual opening that was lost. Other movements need at least 0.15 s. One- or two-frame landmark jumps are skipped. Partial closures can be counted, so replay before counting blinks.</small>
       <details><summary>Replay movement intervals · {movement.events.length}</summary>
         <select aria-label="Filter movements" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">All movements</option>
           {Object.entries(movement.signals).map(([k,s])=><option value={k} key={k}>{s.label}</option>)}</select>

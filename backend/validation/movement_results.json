@@ -1,0 +1,323 @@
+{
+  "before_version": "1.0",
+  "after_version": "1.1",
+  "date": "2026-12-18",
+  "eyelid_closure_events": {
+    "head-turns": {
+      "role": "development",
+      "before": {
+        "labeled": 19,
+        "found": 1,
+        "emitted": 1,
+        "extra": 0,
+        "precision": 1.0,
+        "recall": 0.0526,
+        "f1": 0.0999,
+        "missed": [
+          [
+            29.0,
+            29.1
+          ],
+          [
+            32.0,
+            32.9
+          ],
+          [
+            38.0,
+            38.1
+          ],
+          [
+            40.3,
+            40.5
+          ],
+          [
+            42.5,
+            42.7
+          ],
+          [
+            47.6,
+            47.7
+          ],
+          [
+            51.0,
+            51.1
+          ],
+          [
+            53.0,
+            53.2
+          ],
+          [
+            57.5,
+            57.9
+          ],
+          [
+            66.5,
+            66.7
+          ],
+          [
+            67.3,
+            67.4
+          ],
+          [
+            69.6,
+            69.7
+          ],
+          [
+            80.0,
+            80.3
+          ],
+          [
+            81.6,
+            81.8
+          ],
+          [
+            82.7,
+            82.8
+          ],
+          [
+            85.7,
+            85.8
+          ],
+          [
+            90.9,
+            91.1
+          ],
+          [
+            104.8,
+            104.9
+          ]
+        ],
+        "extra_sec": []
+      },
+      "after": {
+        "labeled": 19,
+        "found": 19,
+        "emitted": 19,
+        "extra": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "missed": [],
+        "extra_sec": []
+      }
+    },
+    "podium-speech": {
+      "role": "held-out test",
+      "before": {
+        "labeled": 12,
+        "found": 0,
+        "emitted": 0,
+        "extra": 0,
+        "precision": null,
+        "recall": 0.0,
+        "f1": 0.0,
+        "missed": [
+          [
+            60.333,
+            60.467
+          ],
+          [
+            65.333,
+            65.4
+          ],
+          [
+            67.467,
+            67.533
+          ],
+          [
+            69.6,
+            69.667
+          ],
+          [
+            106.6,
+            106.667
+          ],
+          [
+            107.2,
+            107.267
+          ],
+          [
+            108.267,
+            108.333
+          ],
+          [
+            150.6,
+            150.667
+          ],
+          [
+            155.2,
+            155.267
+          ],
+          [
+            157.733,
+            157.8
+          ],
+          [
+            159.867,
+            159.933
+          ],
+          [
+            205.667,
+            205.8
+          ]
+        ],
+        "extra_sec": []
+      },
+      "after": {
+        "labeled": 12,
+        "found": 12,
+        "emitted": 13,
+        "extra": 1,
+        "precision": 0.9231,
+        "recall": 1.0,
+        "f1": 0.96,
+        "missed": [],
+        "extra_sec": [
+          [
+            68.73,
+            68.87
+          ]
+        ]
+      }
+    }
+  },
+  "whole_clip_interval_counts": {
+    "head-turns": {
+      "before": {
+        "lip_pucker": 24,
+        "eye_narrow": 38,
+        "brow_raise": 4,
+        "brow_lower": 7,
+        "lip_corner": 1,
+        "eye_closure": 1
+      },
+      "after": {
+        "lip_pucker": 24,
+        "eye_closure": 34,
+        "brow_lower": 14,
+        "brow_raise": 10,
+        "eye_narrow": 38,
+        "lip_corner": 1
+      }
+    },
+    "podium-speech": {
+      "before": {
+        "lip_corner": 45,
+        "eye_narrow": 9,
+        "eye_closure": 9,
+        "brow_lower": 17,
+        "lip_press": 1
+      },
+      "after": {
+        "eye_closure": 66,
+        "lip_corner": 45,
+        "eye_narrow": 9,
+        "brow_lower": 65,
+        "lip_press": 1,
+        "brow_raise": 1
+      }
+    }
+  },
+  "timestamp_actions": {
+    "before": {
+      "eye_closure": {
+        "samples": 34,
+        "positives": 3,
+        "hits": 0,
+        "unavailable": [],
+        "missed": [
+          51,
+          53,
+          80
+        ],
+        "extra": [],
+        "precision": null,
+        "recall": 0.0
+      },
+      "lip_corner": {
+        "samples": 34,
+        "positives": 6,
+        "hits": 6,
+        "unavailable": [],
+        "missed": [],
+        "extra": [],
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "brow_lower": {
+        "samples": 34,
+        "positives": 6,
+        "hits": 3,
+        "unavailable": [],
+        "missed": [
+          86,
+          87,
+          90
+        ],
+        "extra": [],
+        "precision": 1.0,
+        "recall": 0.5
+      }
+    },
+    "after": {
+      "eye_closure": {
+        "samples": 34,
+        "positives": 3,
+        "hits": 3,
+        "unavailable": [],
+        "missed": [],
+        "extra": [],
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "lip_corner": {
+        "samples": 34,
+        "positives": 6,
+        "hits": 6,
+        "unavailable": [],
+        "missed": [],
+        "extra": [],
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "brow_lower": {
+        "samples": 34,
+        "positives": 6,
+        "hits": 6,
+        "unavailable": [],
+        "missed": [],
+        "extra": [],
+        "precision": 1.0,
+        "recall": 1.0
+      }
+    }
+  },
+  "face_count_audit_after": {
+    "samples": 50,
+    "matrix": [
+      [
+        9,
+        0,
+        0
+      ],
+      [
+        4,
+        21,
+        0
+      ],
+      [
+        3,
+        0,
+        13
+      ]
+    ],
+    "correct": 43,
+    "presence_precision": 1.0,
+    "presence_recall": 0.8293,
+    "single_precision": 1.0,
+    "single_recall": 0.84,
+    "multiple_as_single": 0,
+    "usable_single": 21,
+    "unsafe_single": 0
+  }
+}

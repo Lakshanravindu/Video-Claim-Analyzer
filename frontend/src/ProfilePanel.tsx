@@ -40,10 +40,11 @@ export function ProfilePanel({profile:p,seek,go,setEarlier}:{profile:Communicati
       <div><small>Near camera</small><strong>{snap.camera==null?'—':Math.round(snap.camera*100)+'%'}</strong><small>Approximate</small></div>
     </div>
     <p>Speaking scores use the stated selection. Audio and visual observations cover the recording. The face tracker cannot verify who is speaking or establish personality, emotion or truthfulness.</p>
-    {snap.version==='1.0'&&p.movements.length>0&&<details>
+    {(snap.version==='1.0'||snap.version==='1.1')&&p.movements.length>0&&<details>
       <summary>How reliable are these face measurements?</summary>
       <p>In a local check of four recordings, the analyzer counted foreground faces correctly at 43 of 50 additional timestamps. It missed faces in side views and walking shots. The same videos were used during tuning.</p>
-      <p>In one staged clip, movement intervals overlapped 6 of 6 labeled lip corner raises, 3 of 6 brow lowerings and 0 of 3 eyelid closures. These are spot checks. Replay the video before interpreting an interval. The checks do not measure eye contact or speaking quality.</p>
+      {snap.version==='1.0'?<p>In one staged clip, movement intervals overlapped 6 of 6 labeled lip corner raises, 3 of 6 brow lowerings and 0 of 3 eyelid closures. These are spot checks. Replay the video before interpreting an interval. The checks do not measure eye contact or speaking quality.</p>:
+      <p>Eyelid closures were labeled frame by frame. Version 1.1 found 19 of 19 in a staged development clip with no extra intervals. In a podium speech held out from tuning, it found 12 of 12 with one extra, a half closure. In the staged clip it overlapped 6 of 6 labeled brow lowerings and 6 of 6 lip corner raises. Brow raise and eye direction have no reference labels. These are checks on two people. Replay the video before interpreting an interval.</p>}
     </details>}
     {notes('What the recording shows',p.observations)}
     <div className="bp-columns">{notes('Strengths',p.strengths)}{notes('Review next',p.review)}</div>

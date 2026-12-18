@@ -1,6 +1,6 @@
 # SpeakLens real-video checks
 
-Measurement version 1.0 · 18 December 2026 · [Results and model hash](../backend/validation/face_results.json)
+Measurement version 1.1 · 18 December 2026 (face counts unchanged from 1.0) · [Results and model hash](../backend/validation/face_results.json)
 
 **The count was correct at 43 of 50 additional timestamps (86%).** All seven errors were missed detections. The most difficult recording was the hallway, where the tracker returned no face at five of the nine times with people in view. Treat a missing signal as unknown. Do not use this percentage as a confidence score for a person or report.
 
@@ -34,13 +34,33 @@ A face was detected at 34/41 positive timestamps (82.9% recall) with 0 false det
 
 For the movement check, I labeled the solo recording at one-second intervals from 45 through 54 seconds and 70 through 94 seconds. One ambiguous time per signal was excluded. A hit means the labeled time fell within an emitted interval using the normal clip median, thresholds and minimum duration of 0.15 seconds. The [labels](../backend/validation/face_actions.json) describe visible movements only.
 
-| Signal | Positive times covered | Extra positives at 34 evaluated times | Missed positive times in seconds |
+| Signal (v1.0 → v1.1) | Positive times covered | Extra positives at 34 evaluated times | Missed positive times in seconds |
 |---|---:|---:|---|
-| Lip corners raised | 6/6 | 0 | None |
-| Brows lowered | 3/6 | 0 | 86, 87, 90 |
-| Eyelids closed | 0/3 | 0 | 51, 53, 80 |
+| Lip corners raised | 6/6 → 6/6 | 0 → 0 | None |
+| Brows lowered | 3/6 → 6/6 | 0 → 0 | 86, 87, 90 → none |
+| Eyelids closed | 0/3 → 3/3 | 0 → 0 | 51, 53, 80 → none |
 
-Several positive samples belong to a single sustained movement. These are timestamp checks on one person. They cannot establish event-count accuracy. Keep blink counts disabled. The action run repeats the solo audit count and adds no new face-count samples.
+Several positive samples belong to a single sustained movement. These are timestamp checks on one person. They cannot establish event-count accuracy. The event check below does. The action run repeats the solo audit count and adds no new face-count samples.
+
+### Eyelid closures and brief movements (version 1.1)
+
+Version 1.0 missed brief eyelid closures for two reasons. The model's blink score peaked at about 0.40–0.62 in a full closure, under the fixed 0.55 floor. A blink also often fills one sample, while every interval had to last 0.15 s. Version 1.1 makes four changes.
+
+- **Eyelid geometry.** For each eye, the ratio of the gap between the upper and lower lid to the width between the eye corners comes from six mesh landmarks. Closure is the share of the eye's usual opening that is lost, where usual means the median within ±10 s. The two eyes are averaged. An interval starts at 0.40 and ends below 0.30, and one sample is enough. Only these per-frame ratios leave the tracker. Landmarks are still discarded.
+- **Landmark jumps.** At a podium microphone, the mesh sometimes slipped down the face for one or two frames. Pitch jumped 12–20° and the two eyes disagreed. A sample whose box centre or height moves more than 0.12 face heights from the median of its seven neighbours is dropped. Head angles and gaze are not read from those frames, so one jump cannot become a nod or a gaze change.
+- **Brow thresholds.** Brow raise and lowering intervals start at the larger of the clip median plus 0.15 and 0.20. The previous rule, the larger of the median plus 0.22 and 0.35, missed sustained lowering at 0.2–0.3. The other blendshape signals keep the previous rule because they have no labels.
+- **Gaze.** The near-camera estimate skips samples inside eyelid closure intervals and landmark jumps.
+
+Eyelid closures were labeled frame by frame from contact sheets at the analysis clock. The labels were made before any detector output was viewed for the held-out recording. The solo Intel recording was used to choose the averaging rule and the 0.40 threshold. 0.35 and 0.40 both gave 19/19 with no extras, and the stricter value was kept. The podium speech was not used for tuning and was evaluated once. A labeled closure counts as found when an interval overlaps it within one sample. An interval that overlaps no label or excluded span counts as extra. [Labels](../backend/validation/face_events.json) · [results](../backend/validation/movement_results.json) · [script](../backend/validate_movements.py)
+
+| Recording | Role | Labeled closures | v1.0 found | v1.0 extra | v1.1 found | v1.1 extra | v1.1 precision |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Solo, 28–58, 66–95 and 97–106 s, 10 fps | Development | 19 | 1 | 0 | 19 | 0 | 100% |
+| Podium speech, 60–70, 100–110, 150–160 and 200–210 s, 15 fps | Held-out | 12 | 0 | 0 | 12 | 1 | 92% |
+
+The held-out extra at 68.73–68.87 s is a half closure with the iris still visible. It remains scored as an error. Two other partial closures in that recording were excluded before scoring as ambiguous. The development set includes a 6.3-second closure and a smile-related narrowing at 78.2–78.5 s, which did not trigger. Across the whole podium recording, version 1.1 found 66 closure intervals in 240 s. The labeled segments had 12 in 40 s.
+
+Each recording has one person, and the labels came from one reviewer. Brow lowering has six labeled timestamps in a single development clip. Across the whole podium recording, brow lowering intervals rose from 17 to 65. No brow labels exist for that recording, so treat the higher count as unverified. Brow raise, eye direction and the near-camera estimate have no reference labels. No per-minute blink rate is reported.
 
 ## Speech and report checks
 
@@ -62,4 +82,5 @@ Run from the project root. The validator checks SHA-256 before decoding and uses
 .venv\Scripts\python.exe backend/validate_faces.py --dim --output .cache/validation/checked.json
 .venv\Scripts\python.exe backend/validate_faces.py --labels backend/validation/face_audit.json --output .cache/validation/audit.json
 .venv\Scripts\python.exe backend/validate_faces.py --labels backend/validation/face_actions.json --output .cache/validation/actions.json
+.venv\Scripts\python.exe backend/validate_movements.py --video podium-speech=PATH\TO\speech.mp4 --output .cache/validation/events.json
 ```

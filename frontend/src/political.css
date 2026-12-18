@@ -1,0 +1,59 @@
+.politics fieldset{padding:0;margin:0;border:0;min-width:0}
+.politics h3{font-size:18px;margin:26px 0 9px}
+.politics p{margin:8px 0 12px;font-size:14px}
+.politics label,.pc-language{display:grid;gap:6px;margin:0;border:0;font-weight:550;color:#44526b;font-size:13px}
+.pc-language{display:flex;align-items:center;justify-content:space-between;margin:12px 0 0;padding:0}
+.politics input:not([type=checkbox]),.politics select,.pc-language select{
+ min-width:0;max-width:100%;padding:10px 12px;font:inherit;font-size:14px;
+ background:#fff;color:#24324b;border:1px solid #d5dfed;border-radius:8px
+}
+.politics select:disabled,.politics input:disabled,.politics textarea:disabled{background:#f6f8fc}
+.politics button:disabled{opacity:.65}
+.pc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;margin:10px 0}
+.pc-grid>div{padding:14px;background:#f7f9fe;border-radius:10px;line-height:1.6}
+.pc-grid select{width:100%;margin-bottom:10px}
+.pc-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:12px 0}
+.pc-row span{padding:6px 11px;color:#3354b4;background:#ecf2ff;border-radius:7px;font-size:13px}
+.pc-turns{max-height:380px;overflow:auto;margin:12px 0;padding:0 12px;background:#f6f8fc;border-radius:12px}
+.politics .primary{max-width:none;width:auto;padding:0 18px}
+.politics blockquote{margin:14px 0;border-left:3px solid #8ea6fc;padding:4px 14px;line-height:1.55}
+.politics summary svg{vertical-align:middle}
+.pc-card{padding:20px;border:1px solid var(--line);border-radius:12px}
+.pc-card .bar{margin-bottom:6px;flex-wrap:wrap}
+.pc-page,.decision{border-radius:10px;background:#f6f8fc;padding:16px;margin:12px 0}
+.pc-page p{max-height:150px;overflow:auto}
+.politics .pc-check{display:flex;align-items:flex-start;gap:8px;padding-bottom:0}
+.politics .pc-check input{flex:none}
+.politics .budget input{max-width:100px}
+.politics .budget small{margin-top:10px}
+.politics .budget .primary{margin:15px 0 0}
+.decision strong{text-transform:capitalize}
+.decision.supported{background:#edfaf4}
+.decision.contradicted{background:#fff2f0}
+.decision article{margin-top:15px}
+.politics .pc-status{position:sticky;bottom:12px;background:#183569;color:white;padding:12px 16px;border-radius:10px}
+.politics .pc-status[role=alert]{background:#8e3127}
+@media(max-width:640px){.pc-grid{grid-template-columns:1fr;gap:8px}.pc-card{padding:12px}.pc-row>*{max-width:100%}}
+.politics h3 svg,.politics summary svg,.pc-math strong svg{width:17px;height:17px;vertical-align:-3px}
+.pc-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0 8px}
+.pc-overview div{background:#f6f8fc;border-radius:10px;padding:12px 14px}
+.pc-overview strong{font-size:20px;display:block;margin-top:2px}
+.pc-arith{display:grid;gap:10px;margin:12px 0}
+.pc-math{border-radius:10px;background:#f6f8fc;padding:12px 14px;border-left:4px solid #b7c3d8}
+.pc-math.conflict{background:#fff4ed;border-color:#c25a1c}
+.pc-math.consistent{background:#effaf4;border-color:#2c8a5a}
+.pc-math.inconclusive{background:#fbf8ea;border-color:#a08516}
+.pc-math p{margin:6px 0}
+.pc-math code{display:block;font-size:13px;white-space:pre-wrap;word-break:break-word;color:#24324b;margin:6px 0}
+.pc-math>button{float:right;color:var(--blue)}
+small.pc-math{margin:10px 0}
+.pc-timing.after_event{color:#8a5a00;font-weight:600}
+.pc-manual{border-top:1px solid var(--line);margin-top:14px}
+.pc-cite{border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;display:grid;gap:8px}
+.pc-cite .pc-row{margin:0}
+.pc-cite textarea,.pc-manual textarea{min-height:64px;padding:10px 12px;border:1px solid #d5dfed;border-radius:8px;font-size:14px;resize:vertical}
+.pc-manual .pc-grid label{margin-bottom:8px}
+.pc-manual>button,.pc-card>.outline,.pc-save{margin-top:12px}
+.decision.partially_supported,.decision.missing_context,.decision.outdated{background:#fbf8ea}
+.decision>small{margin-bottom:4px}
+@media(max-width:640px){.pc-overview{grid-template-columns:repeat(2,minmax(0,1fr))}}

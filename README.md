@@ -1,0 +1,86 @@
+# SpeakLens AI
+
+Practice an interview on your own or check a public statement against its sources.
+
+**Status** — Phase 4 adds delivery analysis to both workflows: recording quality checks, pace, pauses, fillers, repetition, pitch, level, optional face and head measurements, and within-recording change markers on a shared timeline. Political review (Phase 3) checks stated arithmetic, cited verdicts and earlier statements. Pose and gesture tracking and Advanced audio/video analysis remain planned. See the [v1.1 specification](docs/SpeakLens_AI_Technical_Doc.md).
+
+## Quick start
+
+Install Python 3.11, Node.js 22.12+ and FFmpeg with ffprobe on PATH. From the repository root in PowerShell run the following commands.
+
+```powershell
+py -3.11 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r backend/requirements-speech.txt
+.venv\Scripts\python.exe backend/setup_speech.py
+npm --prefix frontend ci
+npm --prefix frontend run build
+.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+On macOS/Linux use `python3.11` and `.venv/bin/python` instead of the Windows executables. Open [the studio](http://127.0.0.1:8000). For frontend development run `npm --prefix frontend run dev` in another terminal and visit http://127.0.0.1:5173. The dev server proxies /api to port 8000.
+
+No keys are needed for local checks. For search only, copy `backend/.env.example` to `backend/.env` if absent, set TAVILY_API_KEY from a free account with pay-as-you-go disabled, then restart the backend. Each confirmed Basic query uses a credit. Never commit credentials. Keep this single-process prototype on loopback.
+
+The speech setup downloads the multilingual Whisper base model once into the ignored project cache. For manual transcripts install `backend/requirements.txt` instead and skip model setup. English, Sinhala and automatic recognition are available with the model. Check wording and numbers, especially for mixed-language speech. Run `.venv\Scripts\python.exe -m pytest -q backend/tests` for FFmpeg fixtures and mocked provider tests. Inputs are limited to playable MP4, MOV or WebM with audio, 200 MB and five minutes. Quiet intervals use a sound threshold and do not identify speakers. Recording requires camera and microphone permission.
+
+## Interview practice and costs
+
+1. Customize the interview, choose a local question or enter your own. Record or upload an answer. Local recognition, replay, WPM and STAR self-review work without OpenAI.
+2. For optional **Standard** coaching set OPENAI_API_KEY in backend/.env and restart the server. Choose Standard before uploading. Review each timestamp, edit recognition mistakes and uncheck excerpts you want excluded. Only checked text, timing, question and interview settings are included in the Astra request. Private notes never leave the page.
+3. Select **Estimate cost**. The estimate runs locally. A separate checkbox and **Get coaching** confirm a five-minute, single-use quote. Changing the selection requires another preview. The server checks the remaining budget using the prompt byte length plus framing allowance, the cache-write rate and 1,800 maximum output tokens. A request is blocked if this conservative reservation would exceed the limit.
+4. The default is 20 US cents per upload, capped at 30 cents by default via MAX_VIDEO_COST_CENTS. Each upload has its own in-memory ledger, capped at three attempts. Reusing an identical reviewed request costs nothing within that job. Unknown usage blocks further requests. No automatic retries. **A new upload resets the limit, even for the same file. This is not an account-wide spending cap.**
+5. The usage receipt applies [Astra standard short-context rates](https://developers.openai.com/api/docs/models/gpt-6.3-astra) to reported input, cached reads, cache writes and output including reasoning. It is a calculation, not an invoice. Check the provider dashboard for actual charges. The estimate assumes 1,100 output tokens and approximately three input bytes per token. Pricing changes require updating backend/app/coaching.py.
+6. Download JSON before retrying if you need the full report. It includes the original transcript and your edits, including unchecked passages. Treat it as private. Select **Try this question again** or choose the follow-up. Compare in the same tab, or import an earlier v1.1 report under **Overview**. Reports expire after 30 minutes of server inactivity, and the browser loses unsaved work on refresh.
+
+## Delivery analysis
+
+Every upload shows **Recording quality**, a **Timeline** and **Change markers** below the workflow panel. Measurements run on this computer and never feed claim verdicts or coaching scores.
+
+- **Voice and speech** use NumPy only. Pace, pauses over 0.7 seconds, fillers and repeats need word timestamps from the offline speech model. Pitch, level, clipping and noise come from the audio. Filler counts may be incomplete because the recognizer can omit “um”.
+- **Picture quality** checks lighting, overexposure, blank frames, sharpness and suspected edits at 5 frames per second. Select **Audio-only analysis** to skip the picture.
+- **Face and head** measurements are optional. Install them once with `.venv\Scripts\python.exe -m pip install -r backend/requirements-vision.txt`, then `.venv\Scripts\python.exe backend/setup_vision.py`, which downloads the MediaPipe Face Landmarker model (about 4 MB) into the ignored cache. Without it, face metrics show as unavailable. Landmarks are discarded after each frame. Camera-facing time is approximate and blink counts stay disabled until validated.
+- **Change markers** compare 15-second windows (5-second stride) with the same recording’s median, using provisional minimum changes. Clips shorter than 35 seconds, or shots split by edits, show raw values only. No combined stress score exists, and no signal is labeled as an emotion.
+
+## Political statement analysis
+
+1. Choose **Political statement**, upload an authorized public clip and confirm permission. Enter the speaker, recording date and any earlier statement. These details stay unverified.
+2. Mark each passage as speaker, interviewer, quoted material or excluded, then select **Confirm speaker turns**. The server checks stated calculations locally, for example “from 100 million to 80 million, a 40% reduction” implies 20%. It understands lakh, crore and Sinhala scale words such as මිලියන and කෝටි. An arithmetic conflict does not show the underlying amounts are wrong.
+3. Add claims from speaker passages, or in Standard estimate and approve AI extraction. Opinions, predictions and personal accounts stay outside factual verdicts.
+4. Send an edited public query to Tavily and select page passages. Snippets alone never count as evidence. Identical passages from different sites count as one source.
+5. Highlight the exact words in a passage and record a verdict. The server rejects quotes that do not appear in a retrieved passage, verdicts whose stance does not match, and *outdated* without a conflicting source dated before the recording. High strength needs two independent publishers. Standard can propose verdicts under the same rules.
+6. Under **Consistency** compare two passages or the earlier excerpt as changed policy, changed circumstances, differing definitions, unresolved or no conflict. Download JSON to keep claims, sources, calculations and comparisons.
+
+## Dashboard and reports
+
+After processing, both workflows open a tabbed dashboard. The video, a speech-level waveform and the transcript share one playhead: select a word, a chart or the waveform to replay that moment.
+
+- **Overview** summarizes the attempt. Practice shows pace, pauses, fillers and the rubric. Political shows claim, evidence, arithmetic and quote counts, which are never a score for the speaker.
+- **Answer relevance** splits a compound question such as “How much will it cost and when will it start?” into requested points. Mark each answered, partial, unaddressed or unclear and select the answer span that shows it. A point marked answered or partial without a span exports as unclear. In Standard, Astra proposes coverage under the same rule and you accept each proposal.
+- **Speaker's own words** (political) finds first-person statements about fear or pressure and flags negated, hypothetical, attributed and past wording. A quote is kept only after you confirm the attribution, event and time reference. It shows the question before it and any nearby edit. If none is found, the panel says “No direct statement about feelings found in this clip.”
+- **Export** checks the report against schema 1.1 on the server before download. The transcript is excluded unless you include it. Private notes, tokens, face landmarks and media never enter the file. Reports with another schema version are rejected on import instead of being guessed.
+
+Both workflows show observable changes in speech and movement separately from factual findings. Facial movements and vocal changes cannot establish fear, stress, deception or intent. Developers can regenerate frontend/src/generated-types.ts from the Pydantic schema with `.venv\Scripts\python.exe backend/gen_types.py`.
+
+## What will it cost?
+
+| Capability | Planned service | Key and cost |
+| --- | --- | --- |
+| Recording, transcription and measurements | Browser, FFmpeg, faster-whisper, MediaPipe and local audio libraries | No service key or API charge |
+| AI questions, coaching and claim analysis | [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) | Your own OpenAI API key, billed by usage |
+| Public evidence lookup | [Tavily Basic Search](https://docs.tavily.com/documentation/api-credits) | Optional personal key, free quota only |
+
+Planned processing modes differ by workflow.
+
+- **Free** keeps recordings local and offers measurements and manual review.
+- **Standard** adds Astra interview coaching, claim extraction and proposed verdicts from passages you select.
+- **Advanced** is disabled until the media review phase.
+
+Optional public search sends approved queries to Tavily. Keep pay-as-you-go disabled on the account. The review panel reuses successful searches within one recording after normalizing case and whitespace. Rephrased claims are not automatically merged.
+
+## Contributing
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). You can review the design without installing software or purchasing API credits. Never include credentials or private recordings in issues or pull requests.
+
+## License
+
+[MIT](LICENSE). Third-party services, dependencies and model weights have their own terms. This repository does not include hosted API access.

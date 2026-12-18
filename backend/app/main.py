@@ -12,7 +12,7 @@ from typing import Literal
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -305,6 +305,14 @@ async def fact_estimate(key:str, request:Request, stage:Literal["extract","verif
 @app.post("/api/jobs/{key}/facts/{stage}/confirm")
 async def fact_confirm(key:str, request:Request, stage:Literal["extract","verify","style"], body:coaching.Approval):
     return await political(key, request, True).ledger.confirm(body,stage)
+
+
+@app.get("/api/vision/face-model")
+def face_model():
+    """The Face Landmarker model for the browser's live face mesh. It runs locally in the page."""
+    if not vision.MODEL.is_file():
+        raise HTTPException(404, "Face model not installed. Run backend/setup_vision.py.")
+    return FileResponse(vision.MODEL, media_type="application/octet-stream")
 
 
 @app.post("/api/jobs/{key}/excerpts")

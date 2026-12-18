@@ -7,9 +7,9 @@ import statistics
 
 import numpy as np
 
-from . import audio, changes, media, speech, vision
+from . import audio, changes, media, movement, speech, vision
 
-VERSION = "0.8"
+VERSION = "1.0"
 FPS = 5.0
 
 
@@ -64,15 +64,17 @@ def summarize_faces(rows):
     facing = [f for f in facing if f is not None]
     yaw = [r["face"]["yaw"] for r in valid if "yaw" in r["face"]]
     pitch = [r["face"]["pitch"] for r in valid if "pitch" in r["face"]]
-    def shape(r, *keys):
-        return sum(r["face"]["shapes"].get(k, 0.0) for k in keys) / len(keys)
-    brow = [shape(r, "browInnerUp", "browOuterUpLeft", "browOuterUpRight") for r in valid]
-    jaw = [shape(r, "jawOpen") for r in valid]
-    smile = [shape(r, "mouthSmileLeft", "mouthSmileRight") for r in valid]
-    press = [shape(r, "mouthPressLeft", "mouthPressRight") for r in valid]
+    def shape_series(*keys):
+        shapes = (r["face"]["shapes"] for r in valid)
+        return [sum(row[k] for k in keys) / len(keys) for row in shapes if all(k in row for k in keys)]
+    brow = shape_series("browInnerUp", "browOuterUpLeft", "browOuterUpRight")
+    jaw = shape_series("jawOpen")
+    smile = shape_series("mouthSmileLeft", "mouthSmileRight")
+    press = shape_series("mouthPressLeft", "mouthPressRight")
     moves = [abs(b["face"]["yaw"] - a["face"]["yaw"]) * FPS for a, b in zip(valid, valid[1:])
              if "yaw" in a["face"] and "yaw" in b["face"] and b["t"] - a["t"] <= 1.5 / FPS]
-    enough = len(valid) >= 10
+    usable = sum(not r["face"].get("excluded") for r in valid)
+    enough = usable >= 10
     nod_spans = nods(rows)
     iqr = lambda v: round(float(np.percentile(v, 90) - np.percentile(v, 10)), 3) if len(v) >= 10 else None
     return dict(
@@ -85,11 +87,14 @@ def summarize_faces(rows):
         yaw_variation=round(statistics.pstdev(yaw), 1) if enough and len(yaw) > 1 else None,
         head_movement_deg_s=round(statistics.median(moves), 1) if len(moves) >= 10 else None,
         brow_variation=iqr(brow), mouth_variation=iqr(jaw),
-        smile_like_fraction=round(sum(s > 0.5 for s in smile) / len(smile), 3) if enough else None,
-        lip_press_fraction=round(sum(p > 0.5 for p in press) / len(press), 3) if enough else None,
-        nods=len(nod_spans), nods_per_min=round(len(nod_spans) / (len(valid) / FPS / 60), 1) if len(valid) >= 150 else None,
+        smile_like_fraction=round(sum(s > 0.5 for s in smile) / len(smile), 3) if len(smile) >= 10 else None,
+        lip_press_fraction=round(sum(p > 0.5 for p in press) / len(press), 3) if len(press) >= 10 else None,
+        usable=usable, usable_fraction=round(usable/total, 3), gaze_samples=len(facing),
+        nods=len(nod_spans) if enough else None,
+        nods_per_min=round(len(nod_spans) / (usable / FPS / 60), 1) if usable >= 150 else None,
         nod_spans=nod_spans[:60],
-        notes=["Camera-facing time is approximate, especially with notes, teleprompters or side cameras.",
+        notes=["Tiny or dark faces and the first second after multiple faces are excluded from individual readings.",
+               "Camera-facing time is approximate, especially with notes, teleprompters or side cameras.",
                "Mouth movement includes articulation while speaking.",
                "Angles are relative to the camera and come from a face model, not a calibrated sensor."])
 
@@ -333,16 +338,17 @@ def window_features(duration, words, pauses, a, frames, body=None):
             rows["face_visible"].append({**base, "value": round(len(valid) / len(inside), 2) if inside else None,
                                          "coverage": cover})
             facing = [x for x in (vision.camera_facing(f["face"]) for f in valid) if x is not None]
-            vcover = round(len(valid) / expected, 2) if expected else 0
+            def coverage(values):
+                return round(min(1, len(values) / expected), 2) if expected else 0
             warn = ["Gaze is approximate."]
             rows["camera_facing"].append({**base, "value": round(sum(facing) / len(facing), 2) if len(facing) >= 5 else None,
-                                          "coverage": vcover, "warnings": warn})
+                                          "coverage": coverage(facing), "warnings": warn})
             yaw = [f["face"]["yaw"] for f in valid if "yaw" in f["face"]]
             rows["head_yaw"].append({**base, "value": round(statistics.median(yaw), 1) if len(yaw) >= 5 else None,
-                                     "coverage": vcover})
-            brow = [f["face"]["shapes"].get("browInnerUp", 0.0) for f in valid]
+                                     "coverage": coverage(yaw)})
+            brow = [f["face"]["shapes"]["browInnerUp"] for f in valid if "browInnerUp" in f["face"]["shapes"]]
             rows["brow_movement"].append({**base, "value": round(statistics.median(brow), 3) if len(brow) >= 5 else None,
-                                          "coverage": vcover})
+                                          "coverage": coverage(brow)})
         if body is not None:
             inside = [f for f in body["frames"] if start <= f["t"] < end]
             hands = sum(bool(f["pose"].get("shoulders") and f["pose"]["wrists"]) for f in inside) / FPS
@@ -385,12 +391,13 @@ def measure(path, stats, segments, cancel, visual=True, language="auto", progres
         out["skipped"].append(out["speech"]["reason"])
     elif out["speech"].get("fillers_incomplete"):
         out["warnings"].append("Filler counts may be incomplete. The recognizer can omit disfluencies such as “um”.")
-    frames = []
+    frames, samples = [], []
     faces_on = pose_on = False
     if visual:
         progress("Checking picture and face…")
         faces_on, pose_on = vision.available(), vision.pose_available()
-        size = media.analysis_size(stats.get("width", 320), stats.get("height", 180))
+        size = media.analysis_size(stats.get("width", 320), stats.get("height", 180), longest=480 if faces_on else 320)
+        rate = movement.sampling_rate(stats.get("fps"), duration) if faces_on else FPS
         previous = None
         tracker = vision.Faces() if faces_on else None
         poser = vision.Poses() if pose_on else None
@@ -399,9 +406,15 @@ def measure(path, stats, segments, cancel, visual=True, language="auto", progres
                 tracker.__enter__()
             if poser:
                 poser.__enter__()
-            for t, rgb in media.frames(path, cancel, size, FPS, duration):
-                q, previous = vision.frame_quality(rgb, previous)
+            for i, (t, rgb) in enumerate(media.frames(path, cancel, size, rate, duration)):
                 face = tracker(rgb, t) if tracker else {}
+                coarse = i % int(rate / FPS) == 0
+                if coarse:
+                    q, previous = vision.frame_quality(rgb, previous)
+                if tracker:
+                    samples.append((t, movement.scores(face), coarse and q["cut"]))
+                if not coarse:
+                    continue
                 pose = poser(rgb, t) if poser else {}
                 frames.append(dict(t=t, q=q, face=face, pose=pose))
         except InterruptedError:
@@ -420,6 +433,8 @@ def measure(path, stats, segments, cancel, visual=True, language="auto", progres
             out["skipped"].append("Upper-body and gesture measurements: MediaPipe Pose Landmarker is not installed.")
         if faces_on:
             out["face"] = summarize_faces(frames)
+            if out["face"]:
+                out["face"]["movement"] = movement.summarize(samples, rate, speech_spans(words), duration)
         else:
             out["skipped"].append("Face, gaze and head measurements: MediaPipe Face Landmarker is not installed.")
         if stats.get("fps") and stats["fps"] < FPS:
@@ -444,6 +459,8 @@ def measure(path, stats, segments, cancel, visual=True, language="auto", progres
                                                         y["pose"]["mid"][1] - x["pose"]["mid"][1]) / w / (y["t"] - x["t"]))))
         body = dict(frames=frames, events=out["body"]["gesture_spans"], shoulders=shoulder)
     features = window_features(duration, words, pauses, a, frames if faces_on else [], body)
+    if samples:
+        features.update(movement.windows(samples, rate, changes.windows(duration)))
     out["windows"] = features
     out["changes"], out["change_notes"] = changes.timeline(features, cuts, duration)
     if duration < changes.WINDOW * 1 + changes.STRIDE * (changes.MIN_WINDOWS - 1):

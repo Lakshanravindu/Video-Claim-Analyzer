@@ -1,0 +1,92 @@
+[
+  {
+    "id": "head-turns",
+    "file": "validation/head-pose-face-detection-male.mp4",
+    "sha256": "994ca625f091d1422b93d97a4bd67c4de1e5ed7064c9079a68cd7526c96bfd68",
+    "start": 6,
+    "step": 12,
+    "labels": "1111 1111 111",
+    "turned": [
+      114,
+      126
+    ],
+    "tilted": [],
+    "actions": {
+      "seconds": [
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94
+      ],
+      "signals": {
+        "eye_closure": {
+          "positive": [
+            51,
+            53,
+            80
+          ],
+          "exclude": [
+            91
+          ]
+        },
+        "lip_corner": {
+          "positive": [
+            74,
+            75,
+            76,
+            77,
+            78,
+            79
+          ],
+          "exclude": [
+            80
+          ]
+        },
+        "brow_lower": {
+          "positive": [
+            86,
+            87,
+            88,
+            89,
+            90,
+            91
+          ],
+          "exclude": [
+            92
+          ]
+        }
+      }
+    }
+  }
+]

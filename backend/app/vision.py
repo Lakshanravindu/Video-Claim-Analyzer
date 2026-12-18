@@ -17,9 +17,6 @@ SHOULDERS, WRISTS = (11, 12), (15, 16)
 SEEN = 0.5   # minimum landmark visibility and presence
 LOOK = ("eyeLookOutLeft", "eyeLookOutRight", "eyeLookInLeft", "eyeLookInRight",
         "eyeLookUpLeft", "eyeLookUpRight", "eyeLookDownLeft", "eyeLookDownRight")
-KEEP = {"browInnerUp", "browOuterUpLeft", "browOuterUpRight", "browDownLeft", "browDownRight",
-        "jawOpen", "mouthSmileLeft", "mouthSmileRight", "mouthPressLeft", "mouthPressRight",
-        "eyeBlinkLeft", "eyeBlinkRight", *LOOK}
 
 
 def available():
@@ -73,8 +70,9 @@ class Faces:
         options = vision.FaceLandmarkerOptions(
             base_options=BaseOptions(model_asset_path=str(MODEL)),
             running_mode=vision.RunningMode.VIDEO, num_faces=2,
-            min_face_detection_confidence=0.5, min_face_presence_confidence=0.5,
+            min_face_detection_confidence=0.35, min_face_presence_confidence=0.5,
             output_face_blendshapes=True, output_facial_transformation_matrixes=True)
+        self.last_multiple = -float("inf")
         self.landmarker = vision.FaceLandmarker.create_from_options(options)
         return self
 
@@ -84,7 +82,18 @@ class Faces:
     def __call__(self, rgb, seconds):
         image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
         found = self.landmarker.detect_for_video(image, int(seconds * 1000))
-        return describe(found, rgb)
+        row = describe(found, rgb)
+        if row["faces"] > 1:
+            self.last_multiple = seconds
+        if row["faces"] == 1 and (seconds - self.last_multiple <= 1.0 or not usable_face(row)):
+            # Preserve framing counts but discard per-person readings during dropouts.
+            row = dict(faces=1, box=row["box"], face_brightness=row["face_brightness"], shapes={}, excluded=True)
+        return row
+
+
+def usable_face(row):
+    x0, y0, x1, y1 = row["box"]
+    return (x1-x0)*(y1-y0) >= .01 and row["face_brightness"] >= 35
 
 
 def describe(found, rgb):
@@ -96,8 +105,7 @@ def describe(found, rgb):
     xs = [p.x for p in points]
     ys = [p.y for p in points]
     box = [max(0.0, min(xs)), max(0.0, min(ys)), min(1.0, max(xs)), min(1.0, max(ys))]
-    shapes = {c.category_name: float(c.score) for c in (found.face_blendshapes or [[]])[0]
-              if c.category_name in KEEP}
+    shapes = {c.category_name: float(c.score) for c in (found.face_blendshapes or [[]])[0]}
     row = dict(faces=1, box=box, shapes=shapes)
     if found.facial_transformation_matrixes:
         row["yaw"], row["pitch"], row["roll"] = angles(found.facial_transformation_matrixes[0])
@@ -110,6 +118,8 @@ def describe(found, rgb):
 def camera_facing(row):
     """Near-camera estimate. Approximate: notes, teleprompters and side cameras confound it."""
     if row.get("faces") != 1 or "yaw" not in row:
+        return None
+    if not any(k in row["shapes"] for k in LOOK) or min(row["shapes"].get("eyeBlink"+side, 0) for side in ("Left", "Right")) > 0.55:
         return None
     look = max((row["shapes"].get(k, 0.0) for k in LOOK), default=0.0)
     return abs(row["yaw"]) <= 15 and abs(row["pitch"]) <= 15 and look < 0.45

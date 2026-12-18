@@ -1,0 +1,39 @@
+[
+  {
+    "id": "speech",
+    "file": "real-test.mp4",
+    "sha256": "5c5938099fe1393bc19f85bcc0935b38fe53de9d7fc575a8900cffa2346d698e",
+    "start": 6,
+    "step": 12,
+    "labels": "1011 1101 1011"
+  },
+  {
+    "id": "two-people",
+    "file": "validation/head-pose-face-detection-female-and-male.mp4",
+    "sha256": "650166430c4bf9ddc470ac17a86d1fcbd6d76c64e60ed73675fdc6b3e3d3af38",
+    "start": 6,
+    "step": 12,
+    "labels": "2222 2222 2222"
+  },
+  {
+    "id": "head-turns",
+    "file": "validation/head-pose-face-detection-male.mp4",
+    "sha256": "994ca625f091d1422b93d97a4bd67c4de1e5ed7064c9079a68cd7526c96bfd68",
+    "start": 6,
+    "step": 12,
+    "labels": "1111 1111 111",
+    "turned": [
+      114,
+      126
+    ],
+    "tilted": []
+  },
+  {
+    "id": "walking",
+    "file": "validation/face-demographics-walking-and-pause.mp4",
+    "sha256": "d88ab9aa03634f66f8815db3dc940e1cdd80b098440effb20882e814fd206bf5",
+    "start": 2,
+    "step": 6,
+    "labels": "01100 22002 21011"
+  }
+]

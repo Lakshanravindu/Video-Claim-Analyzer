@@ -32,3 +32,7 @@ tmp/
 *.gguf
 .DS_Store
 Thumbs.db
+
+# Local only
+.claude/
+docs/

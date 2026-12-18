@@ -321,6 +321,8 @@ class CardItem(Span):
 class Scorecard(Model):
     """Interview report card from Astra, scored from measurements and transcript text only."""
     overall: int | None = Field(ge=0, le=100)
+    clarity: int | None = Field(default=None, ge=0, le=100)
+    rated_weight: int | None = Field(default=None, ge=0, le=100)
     categories: list[CardScore] = Field(max_length=4)
     segments: list[CardSegment] = Field(max_length=500)
     good: list[CardItem] = Field(max_length=5)

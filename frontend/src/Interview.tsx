@@ -2,7 +2,8 @@ import {useState} from 'react'
 import {ChevronRight, Play, Sparkles} from 'lucide-react'
 import {submit,type Report,type Segment,type Session,type Profile} from './api'
 
-export const defaultProfile:Profile={role:'',level:'Any level',kind:'general',language:'auto',target:'0'}
+export const defaultProfile:Profile={role:'',level:'Any level',kind:'general',language:'auto',reply_language:'auto',target:'0'}
+export const LANGUAGE_NAMES:Record<string,string>={auto:'Auto',en:'English',si:'සිංහල',mixed:'සිංහල + English'}
 export const time=(s:number)=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
 const usd=(n:number)=>'$'+n.toFixed(5)
 
@@ -23,14 +24,14 @@ export function generate(profile:Profile,index:number){
 export function ProfileInputs({profile,change}:{profile:Profile;change:(p:Profile)=>void}){
   const options={
     level:['Any level','Entry','Mid','Senior','Lead'],kind:['general','behavioral','technical'],
-    language:['auto','en','si'],target:['0','30','60','90','120','180','300']
+    language:['auto','en','si','mixed'],reply_language:['auto','en','si'],target:['0','30','60','90','120','180','300']
   }
   return <details className="profile"><summary>Customize interview</summary>
     <label>Role<input placeholder="e.g. Software engineer" maxLength={120} value={profile.role} onChange={e=>change({...profile,role:e.target.value})}/></label>
-    {(['level','kind','language','target'] as const).map(k=><label key={k}>
-      {({level:'Seniority',kind:'Interview type',language:'Speech & feedback',target:'Time target'})[k]}
+    {(['level','kind','language','reply_language','target'] as const).map(k=><label key={k}>
+      {({level:'Seniority',kind:'Interview type',language:'Speech language',reply_language:'Feedback language',target:'Time target'})[k]}
       <select value={profile[k]} onChange={e=>change({...profile,[k]:e.target.value})}>
-        {options[k].map(v=><option key={v} value={v}>{k==='target'?(v==='0'?'No target':v+' sec'):({auto:'Auto',si:'සිංහල',en:'English'} as Record<string,string>)[v]||v}</option>)}
+        {options[k].map(v=><option key={v} value={v}>{k==='target'?(v==='0'?'No target':v+' sec'):(k==='reply_language'&&v==='auto'?'Same as speech':LANGUAGE_NAMES[v]||v)}</option>)}
       </select></label>)}
   </details>
 }

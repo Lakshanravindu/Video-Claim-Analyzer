@@ -11,6 +11,8 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from . import lang
+
 router = APIRouter()
 recent: deque[float] = deque()
 
@@ -18,6 +20,12 @@ recent: deque[float] = deque()
 class SearchRequest(BaseModel):
     query: str = Field(min_length=3, max_length=300)
     consent: bool
+    # Prefer Sri Lankan pages (Tavily "country" boost). Other countries' pages can still appear.
+    local: bool = False
+
+
+class Wording(BaseModel):
+    query: str = Field(min_length=1, max_length=300)
 
 
 def safe_link(value):
@@ -62,6 +70,7 @@ def sources(rows,query):
         excerpt,locator=passage(row,query)
         host=urlsplit(link).hostname
         yield dict(title=str(row.get('title') or host)[:180], url=link, publisher=host,
+                   language=lang.script(excerpt or str(row.get("content") or "")), local=host.endswith(".lk"),
                    published=str(row.get("published_date") or "")[:65],
                    retrieved_at=datetime.now(timezone.utc).isoformat(timespec='seconds'),
                    snippet=str(row.get("content") or "")[:300], excerpt=excerpt, locator=locator)
@@ -85,7 +94,8 @@ async def search(body: SearchRequest):
         try:
             response = await client.post("https://api.tavily.com/search",
                 headers={"Authorization": "Bearer " + key},
-                json={"query":query, "search_depth":"basic", "max_results":5,
+                json={"query":query, "search_depth":"basic", "max_results":5, "topic":"general",
+                      **({"country":"sri lanka"} if body.local else {}),
                       "auto_parameters":False, "include_answer":False,
                       "include_raw_content":"text","include_published_date":True})
             response.raise_for_status()
@@ -93,3 +103,9 @@ async def search(body: SearchRequest):
             return list(sources(rows, query))
         except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
             raise HTTPException(502, "Search unavailable. Check the free quota or try later.") from None
+
+
+@router.post("/api/search/variants")
+def variants(body: Wording):
+    """Alternate spellings to search, computed locally. Nothing is sent anywhere."""
+    return dict(variants=lang.variants(body.query))

@@ -9,7 +9,7 @@ import numpy as np
 
 from . import audio, changes, media, speech, vision
 
-VERSION = "0.4"
+VERSION = "0.6"
 FPS = 5.0
 
 

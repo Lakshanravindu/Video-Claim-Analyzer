@@ -4,6 +4,7 @@ from importlib.util import find_spec
 from pathlib import Path
 
 from .media import run, MAX_SECONDS
+from . import lang
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = ROOT / ".cache" / ("whisper-" + os.getenv("TRANSCRIPTION_MODEL", "base"))
@@ -26,7 +27,9 @@ def transcribe(path, cancel, language, duration):
          "-t", str(MAX_SECONDS), "-ac", "1", "-ar", "16000", str(wav)], cancel)
     model = WhisperModel(str(MODEL), device="cpu", compute_type="int8",
                          cpu_threads=2, local_files_only=True)
-    segments, _ = model.transcribe(str(wav), language=None if language == "auto" else language,
+    # Mixed Sinhala-English speech detects the language per segment instead of once per clip.
+    segments, _ = model.transcribe(str(wav), language=language if language in ("en", "si") else None,
+                                   multilingual=language == "mixed",
                                    beam_size=1, word_timestamps=True, vad_filter=True,
                                    condition_on_previous_text=False)
     result = []
@@ -36,7 +39,8 @@ def transcribe(path, cancel, language, duration):
         start, end = max(0, part.start), min(duration, part.end)
         if not part.text.strip() or end <= start:
             continue
-        words = [dict(text=w.word, start_sec=round(float(w.start), 3), end_sec=round(float(w.end), 3))
+        words = [dict(text=w.word, start_sec=round(float(w.start), 3), end_sec=round(float(w.end), 3),
+                      probability=round(float(w.probability), 3), language=lang.word_script(w.word))
                  for w in part.words or [] if 0 <= w.start < w.end <= duration]
         # Short sentence ranges let the user omit irrelevant or sensitive passages.
         if words and len(words)==len(part.words):
@@ -59,13 +63,16 @@ import re as _re
 
 PAUSE = 0.7
 WINDOW, STRIDE = 15.0, 5.0
-FILLERS = {"um", "uh", "uhm", "umm", "erm", "er", "hmm", "mm", "ah"}
-SOFT_FILLERS = {"like", "මේ", "ඉතින්", "අර"}
-PHRASES = [("you", "know"), ("ඒ", "කියන්නේ")]
+FILLERS = {"um", "uh", "uhm", "umm", "erm", "er", "hmm", "mm", "ah",
+           # Sinhala hesitation sounds as the recognizer writes them. Unvalidated.
+           "අ", "ඈ", "ම්", "ම්ම්", "හ්ම්", "අම්"}
+# Words that are fillers only when set off by a pause or comma, never in ordinary grammar.
+SOFT_FILLERS = {"like", "මේ", "ඉතින්", "ඉතිං", "අර", "ආ", "ඔය", "ඒකියන්නේ"}
+PHRASES = [("you", "know"), ("ඒ", "කියන්නේ"), ("ඒ", "කියන්නෙ")]
 
 
 def token(text):
-    return _re.sub(r"[^\w\u0d80-\u0dff']", "", text.casefold())
+    return _re.sub(r"[^\w\u0d80-\u0dff']", "", text.casefold().replace("\u200d", ""))
 
 
 def words_of(segments):
@@ -101,8 +108,13 @@ def pauses_from(spans, duration):
 
 def measure(segments, duration, language, activity):
     words = words_of(segments)
-    out = dict(count_method="Recognizer word tokens" + (" (Sinhala tokens are approximate)" if language == "si" else ""),
-               words=len(words))
+    mix = lang.mix(segments)
+    spoken = (language if language in ("en", "si", "mixed") else
+              "mixed" if mix["words"] and 0.15 <= (mix["sinhala_share"] or 0) <= 0.85 else
+              "si" if (mix["sinhala_share"] or 0) > 0.85 else "en")
+    out = dict(count_method="Recognizer word tokens" + ("" if spoken == "en" else
+                    ". Sinhala words join suffixes, so syllables per minute are shown too (approximate)"),
+               words=len(words), language=spoken, mix=mix, validated=lang.VALIDATION[spoken])
     if len(words) < 3:
         out.update(available=False, reason="Word timestamps unavailable. Pace, fillers and repetition need the offline speech model.",
                    pauses=pauses_from(activity, duration) if activity else None,
@@ -152,6 +164,12 @@ def measure(segments, duration, language, activity):
             break
         start += STRIDE
     minutes = elapsed / 60
+    sinhala = sum(lang.syllables(w["text"]) for w in words)
+    if spoken != "en" and sinhala:
+        out.update(syllables=sinhala, syllables_per_min=round(sinhala / minutes, 1),
+                   syllable_method="Sinhala independent vowels and consonants without al-lakuna (්). English words are not counted.")
+    for f in fillers:
+        f["language"] = lang.word_script(f["text"])
     out.update(available=True, first_word_sec=round(first, 2), last_word_sec=round(last, 2),
                wpm=round(len(words) / minutes, 1),
                active_wpm=round(len(words) / (voiced / 60), 1) if voiced > 1 else None,

@@ -3,7 +3,7 @@ import {Calculator, Gavel, Play, Quote} from 'lucide-react'
 import {submit, type Session} from './api'
 import {time} from './Interview'
 
-export type Page={id:string;title:string;publisher:string;url:string;published:string;retrieved_at:string;excerpt:string;snippet:string;locator:string;duplicate_of?:string|null}
+export type Page={id:string;title:string;publisher:string;url:string;published:string;retrieved_at:string;excerpt:string;snippet:string;locator:string;duplicate_of?:string|null;language?:string;local?:boolean}
 export type Citation=Page&{quote:string;language:string;stance:string;limitation:string;timing?:string}
 export type Decision={id:number;status:string;verdict?:string;explanation:string;strength?:string;reason?:string;citations?:Citation[];verified_at?:string;reviewer?:string}
 export type Arithmetic={index:number;stated_index:number;quote:string;before:string;after:string;stated:string|null;result:string;formula:string;explanation:string;approximate:boolean}

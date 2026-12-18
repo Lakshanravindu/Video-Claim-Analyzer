@@ -3,6 +3,7 @@ import {Play} from 'lucide-react'
 import {time} from './Interview'
 import type {Segment} from './api'
 import type {Delivery} from './Delivery'
+import {scriptOf} from './Language'
 
 /** Full transcript with current-word highlighting from word timestamps. */
 export function Transcript({segments,reviewed,roles,now,seek}:{segments:Segment[];reviewed?:string[];roles?:string[];now:number;seek:(t:number)=>void}){
@@ -20,8 +21,8 @@ export function Transcript({segments,reviewed,roles,now,seek}:{segments:Segment[
       return <article key={i} ref={on?active:undefined} className={on?'on':''} aria-current={on?'true':undefined}>
         <button onClick={()=>seek(s.start_sec)} aria-label={'Play from '+time(s.start_sec)}><Play/>{time(s.start_sec)}</button>
         {roles?.[i]&&roles[i]!=='omit'&&<small className="tr-role">{roles[i]==='question'?'Interviewer':roles[i]==='quotation'?'Quoted':'Speaker'}</small>}
-        <p>{edited?reviewed![i]:s.words?.length?s.words.map((w,j)=><span key={j} className={now>=w.start_sec&&now<w.end_sec?'word on':'word'}>{w.text}</span>):s.text}</p>
-        {edited&&<details><summary>Edited · original recognition</summary><p>{s.text}</p></details>}
+        <p lang={scriptOf(edited?reviewed![i]:s.text)}>{edited?reviewed![i]:s.words?.length?s.words.map((w,j)=><span key={j} lang={w.language||scriptOf(w.text)} className={now>=w.start_sec&&now<w.end_sec?'word on':'word'}>{w.text}</span>):s.text}</p>
+        {edited&&<details><summary>Edited · original recognition</summary><p lang={scriptOf(s.text)}>{s.text}</p></details>}
       </article>})}</div>
   </section>
 }

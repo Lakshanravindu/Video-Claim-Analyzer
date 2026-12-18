@@ -1,0 +1,21 @@
+{
+  "_note": "Provisional thresholds for discussion. Agree them with reviewers before relying on any result. Meeting them enables nothing automatically.",
+  "default": {
+    "min_files": 10,
+    "min_minutes": 30,
+    "max_word_error_rate": 0.3,
+    "max_character_error_rate": 0.15,
+    "min_filler_precision": 0.8,
+    "min_filler_recall": 0.6,
+    "min_number_accuracy": 0.95
+  },
+  "en": {
+    "min_files": 10,
+    "min_minutes": 30,
+    "max_word_error_rate": 0.15,
+    "max_character_error_rate": 0.08,
+    "min_filler_precision": 0.8,
+    "min_filler_recall": 0.6,
+    "min_number_accuracy": 0.98
+  }
+}

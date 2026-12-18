@@ -15,7 +15,7 @@ TURNS=[dict(index=0, text="How did costs change?",role="question"),
        dict(index=1,text=QUOTE,role="speaker"),dict(index=2,text=QUOTE,role="speaker")]
 BODY=dict(turns=TURNS,context=dict(event="2024-11-20",earlier="We will maintain costs."),
           limit_cents=30)
-FINDING=dict(occurrences=[1],proposition=CLAIM,query="annual cost",kind="statistic")
+FINDING=dict(occurrences=[1],proposition=CLAIM,query="annual cost",alternate_query="",kind="statistic")
 
 
 @pytest.fixture

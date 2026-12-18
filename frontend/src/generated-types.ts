@@ -22,6 +22,7 @@ export type Claim = {
   evidence_strength: "high" | "medium" | "low" | null
   strength_reason: string
   calculations: string[]
+  translation?: Translation | null
 }
 export type Coaching = {
   question: string
@@ -160,6 +161,13 @@ export type SpeakerQuote = {
   context: string
   event_time: string | null
   confirmed: true
+  translation?: Translation | null
+}
+export type Translation = {
+  text: string
+  language: "en" | "si"
+  by: "user" | "astra"
+  reviewed: boolean
 }
 export type VisualCheck = {
   claim_id: string

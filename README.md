@@ -21,7 +21,7 @@ On macOS/Linux use `python3.11` and `.venv/bin/python` instead of the Windows ex
 
 No keys are needed for local checks. For search only, copy `backend/.env.example` to `backend/.env` if absent, set TAVILY_API_KEY from a free account with pay-as-you-go disabled, then restart the backend. Each confirmed Basic query uses a credit. Never commit credentials. Keep this single-process prototype on loopback.
 
-The speech setup downloads the multilingual Whisper base model once into the ignored project cache. For manual transcripts install `backend/requirements.txt` instead and skip model setup. English, Sinhala and automatic recognition are available with the model. Check wording and numbers, especially for mixed-language speech. Run `.venv\Scripts\python.exe -m pytest -q backend/tests` for FFmpeg fixtures and mocked provider tests. Inputs are limited to playable MP4, MOV or WebM with audio, 200 MB and five minutes. Quiet intervals use a sound threshold and do not identify speakers. Recording requires camera and microphone permission.
+The speech setup downloads the multilingual Whisper base model once into the ignored project cache. For manual transcripts install `backend/requirements.txt` instead and skip model setup. English, Sinhala, mixed Sinhala-English and automatic recognition are available with the model. Check wording and numbers, especially for mixed-language speech. Run `.venv\Scripts\python.exe -m pytest -q backend/tests` for FFmpeg fixtures and mocked provider tests. Inputs are limited to playable MP4, MOV or WebM with audio, 200 MB and five minutes. Quiet intervals use a sound threshold and do not identify speakers. Recording requires camera and microphone permission.
 
 ## Interview practice and costs
 
@@ -49,6 +49,17 @@ Every upload shows **Recording quality**, a **Timeline** and **Change markers** 
 4. Send an edited public query to Tavily and select page passages. Snippets alone never count as evidence. Identical passages from different sites count as one source.
 5. Highlight the exact words in a passage and record a verdict. The server rejects quotes that do not appear in a retrieved passage, verdicts whose stance does not match, and *outdated* without a conflicting source dated before the recording. High strength needs two independent publishers. Standard can propose verdicts under the same rules.
 6. Under **Consistency** compare two passages or the earlier excerpt as changed policy, changed circumstances, differing definitions, unresolved or no conflict. Download JSON to keep claims, sources, calculations and comparisons.
+
+## Sinhala and mixed-language support
+
+Choose **Speech language** (Auto, English, සිංහල or සිංහල + English) and, separately, the language for coaching and evidence explanations. Mixed speech detects the language per segment. Quotes always stay in their original script, and translations are stored in a separate field.
+
+- **Numbers.** Sinhala number words such as විසිපහ (25), දෙදහස් විසිහතර (2024), පනස් දහසක් (50,000) and හතර දශම පහ (4.5) are read as digits for arithmetic checks, along with lakh, crore and මිලියන. Words that are also ordinary words, such as එක, are converted only next to a scale, currency or percent.
+- **Speech measures.** Sinhala words carry suffixes, so Delivery also shows an approximate syllable rate. Filler candidates include මේ, ඉතින්, අර and ඒ කියන්නේ, and they count only when set off by a pause or comma.
+- **Local evidence.** Under each claim, **Other spellings** suggests digit and English wordings, such as 100 million for මිලියන සියයක්, computed on this computer. **Prefer Sri Lankan sources** adds Tavily's Sri Lanka country boost at no extra credit. Each source shows its script and whether it is a .lk site.
+- **Language check tab.** Lists numbers, dates, negations and names the recognizer was unsure of, every Sinhala number reading and every filler, each with replay. Native speakers mark them correct or wrong, add missed fillers and download *validation notes*. These notes contain the transcript and are separate from the report.
+
+None of these Sinhala measurements is validated yet. The app labels them accordingly until a native-speaker benchmark passes. To summarize collected notes run `.venv\Scripts\python.exe backend/validate_language.py <folder> --markdown results.md`. It reports word and character error rates, filler precision and recall, and number accuracy by language, counting only native reviewers. It compares the results with the provisional thresholds in backend/validation/thresholds.json. Meeting a threshold enables nothing automatically. Change `VALIDATION` in backend/app/lang.py only after the team agrees the thresholds and reviews the results.
 
 ## Dashboard and reports
 

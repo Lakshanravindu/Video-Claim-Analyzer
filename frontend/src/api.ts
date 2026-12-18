@@ -1,10 +1,10 @@
 import type {Delivery} from './Delivery'
 export interface Profile {
-  role:string; level:string; language:string; kind:string; target:string
+  role:string; level:string; language:string; reply_language:string; kind:string; target:string
 }
 export interface Segment {
   text:string; start_sec:number; end_sec:number
-  words?:{text:string;start_sec:number;end_sec:number}[]
+  words?:{text:string;start_sec:number;end_sec:number;probability?:number;language?:string}[]
 }
 export interface Session {url:string; headers:{Authorization:string}}
 export async function release(session:Session){
@@ -17,11 +17,16 @@ export async function submit(session:Session,path:string,body:unknown){
   return json
 }
 export interface Report {
-  profile:{role:string;level:string;kind:string;language:string;target_seconds:number}
+  profile:{role:string;level:string;kind:string;language:string;reply_language?:string;target_seconds:number}
   segments:Segment[];warning:string;tier:string
   mode: string; question: string; duration_sec: number; width: number; height: number;
   peak_db:number; codec: string; quiet_intervals:{start_sec:number;end_sec:number}[]
-  fps?:number; delivery?:Delivery|null
+  fps?:number; delivery?:Delivery|null; language_review?:LanguageReview
+}
+export type Flag={segment:number;start_sec:number;end_sec:number;text:string;kind:string;probability:number|null;reason:string;value?:string;ambiguous?:boolean}
+export interface LanguageReview {
+  language:string; mix:{words:number;sinhala_share:number|null;english_share:number|null;switches:number}
+  flags:Flag[]; validation:Record<string,boolean>; low_confidence:number
 }
 
 export async function analyze(file:File, mode:string, question:string, signal:AbortSignal,

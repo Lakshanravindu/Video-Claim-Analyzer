@@ -1,6 +1,8 @@
 import {useEffect,useState} from 'react'
 import {Calculator, GitCompare, ListChecks, Play, Search, ShieldCheck} from 'lucide-react'
-import {submit,type Report,type Session} from './api'
+import {post,submit,type Report,type Session} from './api'
+import {TranslationField,scriptOf} from './Language'
+import type {Translation} from './generated-types'
 import {time} from './Interview'
 import {CATEGORIES,Checks,ManualReview,Verdict,dateText,name,type Arithmetic,type Contrast,type Decision,type Figure,type Page} from './Checks'
 import './political.css'
@@ -9,8 +11,10 @@ const emptyMeta={speaker:'',jurisdiction:'',event:'',published:'',background:'',
 const labels={speaker:'Speaker',jurisdiction:'Country or jurisdiction',event:'Recording date',published:'Publication date',background:'Surrounding context',earlier:'Earlier statement for comparison',earlier_date:'Earlier statement date',originalUrl:'Original recording URL',earlierUrl:'Earlier source URL'}
 type Role='speaker'|'question'|'quotation'|'omit'
 type Turn={index:number;text:string;role:Role;start_sec:number;end_sec:number}
-type Finding={kind:string;occurrences:number[];proposition:string;query:string}
-type Claim=Finding&{pages:Page[];selected:string[];decision?:Decision;status:string;formula?:string;history:string[];note:string}
+type Finding={kind:string;occurrences:number[];proposition:string;query:string;alternate_query?:string}
+type Claim=Finding&{pages:Page[];selected:string[];decision?:Decision;status:string;formula?:string;history:string[];note:string
+  local?:boolean;variants?:{query:string;note:string}[];translation?:Translation|null}
+const SCRIPT:Record<string,string>={si:'Sinhala',en:'English',ta:'Tamil',mixed:'Sinhala and English'}
 type Extraction={claims:Finding[];comparisons:Omit<Contrast,'source'>[];answers:{question:number;response:number;coverage:string;explanation:string}[];omitted:number}
 type Stage='extract'|'verify'
 type Price={stage:Stage;quote_id:string;estimated_usd:number;maximum_usd:number;configured:boolean;cached:boolean;allowed:boolean;reserved_usd:number}
@@ -111,7 +115,7 @@ export function Political({report,session,seek,maximum,busy,setBusy,save}:{
         timing:s.timing,limitations:s.limitation?[s.limitation]:[]})),
       evidence_strength:c.decision?.strength??null,strength_reason:c.decision?.reason||'',
       calculations:[...arith.checks.filter(x=>c.occurrences.includes(x.index)||c.occurrences.includes(x.stated_index)).map(x=>x.formula+' '+x.explanation),...(c.formula?[c.formula]:[])],
-      searches:c.history,notes:c.note}))
+      searches:c.history,notes:c.note,translation:c.translation||null}))
     const comparisons=[...(extraction?.comparisons||[]).map(c=>({...c,source:'astra' as const})),...contrasts].map(c=>({
       first:words(c.first),second:words(c.second),spans:[span(c.first),span(c.second)].filter(Boolean),sources:[],
       category:c.category,scope_differences:c.limitations?[c.limitations]:[],explanation:c.difference,reviewer:c.source}))
@@ -145,7 +149,7 @@ export function Political({report,session,seek,maximum,busy,setBusy,save}:{
     try{
       const result=await submit(session,'facts/'+stage+'/estimate',{
         limit_cents:limit,context:{...context,event:meta.event||null,published:meta.published||null,
-          earlier_date:meta.earlier_date||null,language:report.profile.language},
+          earlier_date:meta.earlier_date||null,language:report.profile.language,reply_language:report.profile.reply_language||'auto'},
         turns:included.map(({index,text,role})=>({index,text,role})),targets:stage==='verify'?targets:[]})
       setPrice({...result,stage})
     }catch(e){setError(String(e))}
@@ -173,9 +177,9 @@ export function Political({report,session,seek,maximum,busy,setBusy,save}:{
     const claim=claims[i]
     setBusy(true);reset()
     try{
-      const r=await submit(session,'evidence',{query:claim.query,consent:true})
+      const r=await submit(session,'evidence',{query:claim.query,consent:true,local:!!claim.local})
       const pages:Page[]=Array.from(new Map<string,Page>([...claim.pages,...r.results].map(p=>[p.id,p])).values())
-      update(i,{pages,history:[...claim.history,claim.query],status:pages.some(p=>p.excerpt)?'pending':'no usable passages'})
+      update(i,{pages,history:[...claim.history,claim.query+(claim.local?' (Sri Lanka)':'')],status:pages.some(p=>p.excerpt)?'pending':'no usable passages'})
       setLeft(r.remaining)
       setMessage(r.cached?'Reused this query · 0 credits':r.results.length+' results · Basic search')
     }catch(e){update(i,{status:'search failed'});setError(String(e))}
@@ -247,6 +251,7 @@ export function Political({report,session,seek,maximum,busy,setBusy,save}:{
           <select value={c.kind} aria-label="Classification" onChange={e=>update(i,{kind:e.target.value,decision:undefined,selected:[],status:outside(e.target.value)?'outside_scope':'pending'})}>
             {['assertion','statistic','quotation','opinion','prediction','personal'].map(k=><option key={k}>{k}</option>)}</select></div>
           {c.occurrences.map(n=><blockquote key={n}>{jump(n)}</blockquote>)}
+          <TranslationField original={turns[c.occurrences[0]]?.text||''} value={c.translation} change={t=>update(i,{translation:t})}/>
           {c.kind==='quotation'&&<small>Check who originally said this separately from whether its content is accurate.</small>}
           <details><summary>Surrounding transcript</summary>{c.occurrences.map(n=><div key={n}>{turns.slice(Math.max(n-1,0),n+2).map(t=><p key={t.index}>{t.role} · {t.text}</p>)}</div>)}</details>
           {!outside(c.kind)&&<>
@@ -254,15 +259,23 @@ export function Political({report,session,seek,maximum,busy,setBusy,save}:{
             <Checks rows={arith.checks.filter(x=>c.occurrences.includes(x.index)||c.occurrences.includes(x.stated_index))}/>
             <Numbers session={session} quote={turns[c.occurrences[0]].text} save={formula=>update(i,{formula})}/>
             {c.formula&&<p><b>Arithmetic only</b> · {c.formula}</p>}
-            <label>Public search terms<input maxLength={300} value={c.query} onChange={e=>update(i,{query:e.target.value})}/></label>
+            <label>Public search terms<input lang={scriptOf(c.query)} maxLength={300} value={c.query} onChange={e=>update(i,{query:e.target.value})}/></label>
+            <div className="pc-row pc-wording">
+              <button className="outline" disabled={!c.query.trim()} onClick={async()=>{
+                try{update(i,{variants:(await post('/api/search/variants',{query:c.query})).variants})}catch(e){setError(String(e))}}}>Other spellings</button>
+              {c.alternate_query&&<button onClick={()=>update(i,{query:c.alternate_query!})}>Use Astra's English wording</button>}
+              {c.variants&&!c.variants.length&&<small>No other spellings. Write an English or Sinhala version yourself.</small>}
+              {c.variants?.map(v=><button key={v.query} title={v.note} onClick={()=>update(i,{query:v.query})}>{v.query}</button>)}</div>
+            <small>Search in the speaker's language first, then in English. Spelling suggestions are made on this computer.</small>
+            <label className="pc-check"><input type="checkbox" checked={!!c.local} onChange={e=>update(i,{local:e.target.checked})}/>Prefer Sri Lankan sources (pages from other countries can still appear)</label>
             <div className="pc-row"><button className="outline" disabled={c.query.trim().length<3} onClick={()=>lookup(i)}><Search/> Send query to Tavily</button>
               <small>Basic · up to 1 credit {left!=null?' · '+left+' searches left':''}</small></div>
             {!!c.history.length&&<small>Searched · {c.history.join(' · ')}</small>}
             {c.pages.map(p=><div className="pc-page" key={p.id}>
               <a href={p.url} target="_blank" rel="noreferrer">{p.id} · {p.title}</a>
-              <small>{p.publisher} · {dateText(p.published)} · retrieved {p.retrieved_at}{meta.event&&p.published&&p.published.slice(0,10)>meta.event?' · after the recording date':''}</small>
+              <small>{p.publisher}{p.local?' · Sri Lankan site':''}{p.language?' · '+(SCRIPT[p.language]||p.language):''} · {dateText(p.published)} · retrieved {p.retrieved_at}{meta.event&&p.published&&p.published.slice(0,10)>meta.event?' · after the recording date':''}</small>
               {p.duplicate_of&&<small>Same passage as {p.duplicate_of} · syndicated copies count once</small>}
-              <p>{p.excerpt||p.snippet}</p>
+              <p lang={scriptOf(p.excerpt||p.snippet)}>{p.excerpt||p.snippet}</p>
               <small>{p.locator||'Snippet only · excluded from verdicts'}</small>
               {p.excerpt&&<label className="pc-check"><input type="checkbox" checked={c.selected.includes(p.id)}
                 onChange={e=>update(i,{decision:undefined,status:'pending',selected:e.target.checked?[...c.selected,p.id]:c.selected.filter(s=>s!==p.id)})}/>Use this passage in the evidence review</label>}

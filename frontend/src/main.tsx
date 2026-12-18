@@ -2,7 +2,8 @@ import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {AudioLines,ArrowRight,Check,CircleHelp,CloudUpload,Download,FileVideo,Landmark,LockKeyhole,Mic,Monitor,RotateCcw,ShieldCheck,Video,X,LoaderCircle,Shuffle,ScanLine,Circle,CircleCheck} from 'lucide-react'
 import {analyze,release,type Report,type Session} from './api'
-import {Interview,defaultProfile,ProfileInputs,generate,initialWork,type Work} from './Interview'
+import {Interview,defaultProfile,ProfileInputs,generate,initialWork,LANGUAGE_NAMES,type Work} from './Interview'
+import {LanguageCheck} from './Language'
 import {Recorder} from './Recorder'
 import {Review,type Notes} from './Review'
 import './style.css'
@@ -17,8 +18,8 @@ import {attempt,buildReport,save,validate,type Attempt,type PointState,type Poli
 import type {SpeakerQuote} from './generated-types'
 
 const STAGES=['Uploading locally…','Checking video and sound…','Transcribing speech on this computer…','Measuring voice and pauses…','Checking picture and face…']
-const TABS={practice:[['overview','Overview'],['coach','Coach'],['relevance','Answer relevance'],['delivery','Delivery'],['transcript','Transcript'],['star','Self-review'],['export','Export']],
-  political:[['overview','Overview'],['claims','Claims & sources'],['relevance','Answer relevance'],['words',"Speaker's own words"],['delivery','Delivery'],['transcript','Transcript'],['export','Export']]}
+const TABS={practice:[['overview','Overview'],['coach','Coach'],['relevance','Answer relevance'],['delivery','Delivery'],['transcript','Transcript'],['language','Language check'],['star','Self-review'],['export','Export']],
+  political:[['overview','Overview'],['claims','Claims & sources'],['relevance','Answer relevance'],['words',"Speaker's own words"],['delivery','Delivery'],['transcript','Transcript'],['language','Language check'],['export','Export']]}
 
 const clock=(time:number)=>Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0')
 
@@ -66,7 +67,7 @@ function Studio(){
 
   useEffect(()=>{
     const probe=()=>fetch('/api/health').then(r=>r.json()).then(r=>{
-      setOnline(r.status==='ok'&&r.phase===5);setMaximum(r.max_cents||30);setHasVision(!!r.vision)
+      setOnline(r.status==='ok'&&r.phase===6);setMaximum(r.max_cents||30);setHasVision(!!r.vision)
       setOfflineSpeech(r.speech);setHasKey(r.astra)
     }).catch(()=>setOnline(false))
     probe()
@@ -96,7 +97,7 @@ function Studio(){
     setError('')
     try{
       const result=await analyze(file,mode,practice?question:'',c.signal,m=>{setBusy(m);setStage(m)},
-        practice?profile:{...defaultProfile,language:profile.language},tier,setSession,visual)
+        practice?profile:{...defaultProfile,language:profile.language,reply_language:profile.reply_language},tier,setSession,visual)
       if(!c.signal.aborted){
         setReport(result);setWork(initialWork(result,Math.min(20,maximum)))
         window.scrollTo(0,0)
@@ -197,11 +198,15 @@ function Studio(){
           <div className="label">{practice?'Interview question':'Review focus'}{practice&&<button disabled={!!busy} onClick={()=>{setIndex(index+1);setQuestion(generate(profile,index+1))}}><Shuffle/> Next question</button>}</div>
           {practice?<textarea aria-label="Interview question" disabled={!!busy} value={question} maxLength={1000} onChange={e=>setQuestion(e.target.value)}/>:<>
             <small>Check public statements against records, verify numbers and compare earlier quotes.</small>
-            <label className="pc-language">Speech &amp; feedback
-              <select disabled={!!busy} value={profile.language} onChange={e=>setProfile({...profile,language:e.target.value})}>
-                <option value="auto">Auto</option><option value="en">English</option><option value="si">සිංහල</option>
-              </select>
-            </label></>}
+            <div className="pc-languages">
+              <label className="pc-language">Speech language
+                <select disabled={!!busy} value={profile.language} onChange={e=>setProfile({...profile,language:e.target.value})}>
+                  {['auto','en','si','mixed'].map(v=><option key={v} value={v}>{LANGUAGE_NAMES[v]}</option>)}
+                </select></label>
+              <label className="pc-language">Explanations in
+                <select disabled={!!busy} value={profile.reply_language} onChange={e=>setProfile({...profile,reply_language:e.target.value})}>
+                  {['auto','en','si'].map(v=><option key={v} value={v}>{v==='auto'?'Same as speech':LANGUAGE_NAMES[v]}</option>)}
+                </select></label></div></>}
           <div className="label">Analysis mode</div>
           <div className="tiers"><button disabled={!!busy} aria-pressed={tier==='free'} onClick={()=>setTier('free')}>Free</button>
             <button disabled={!!busy} aria-pressed={tier==='standard'} onClick={()=>setTier('standard')}>Standard</button><span><LockKeyhole/>Advanced</span></div>
@@ -236,6 +241,8 @@ function Studio(){
             <section className="review"><h2>Delivery</h2><p>No delivery measurements for this recording.</p></section>)}
           {id==='transcript'&&<Transcript segments={report.segments} now={now} seek={seek}
             reviewed={practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text)} roles={practice?undefined:political?.turns.map(t=>t.role)}/>}
+          {id==='language'&&<LanguageCheck report={report} now={now} seek={seek}
+            reviewed={practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text)}/>}
           {id==='star'&&<Review question={question} notes={notes} update={setNotes}/>}
           {id==='export'&&<section className="review export">
             <h2>Export report</h2>

@@ -5,6 +5,7 @@ import {time} from './Interview'
 import type {SpeakerQuote} from './generated-types'
 import type {Turn} from './report'
 import type {Delivery} from './Delivery'
+import {TranslationField,scriptOf} from './Language'
 
 type Candidate={index:number;original:string;cue:string;flags:Record<string,boolean>;checks:string[];note:string}
 type Draft={attribution:boolean;reviewed:boolean;event:string;when:string}
@@ -31,7 +32,7 @@ export function SpeakerWords({session,turns,ready,speaker,language,delivery,quot
     const t=turns.find(x=>x.index===c.index)!
     const before=turns.filter(x=>x.index<c.index&&x.role==='question').at(-1)
     const d=draft(i)
-    setQuotes([...quotes,{start_sec:t.start_sec,end_sec:t.end_sec,speaker:speaker||'Speaker',original:c.original,language,
+    setQuotes([...quotes,{start_sec:t.start_sec,end_sec:t.end_sec,speaker:speaker||'Speaker',original:c.original,language:scriptOf(c.original)||language,
       context:[before?'Question: '+before.text:'',d.event?'Refers to: '+d.event:''].filter(Boolean).join(' · '),
       event_time:d.when.trim()||null,confirmed:true}])
   }
@@ -45,7 +46,7 @@ export function SpeakerWords({session,turns,ready,speaker,language,delivery,quot
     {pending.map(c=>{const i=found!.indexOf(c);const d=draft(i);const t=turns.find(x=>x.index===c.index)
       return <article key={i} className="wd-card">
         <div className="bar">{t&&<button onClick={()=>seek(t.start_sec)}><Play/>{time(t.start_sec)}</button>}<small>Possible self-report · not yet shown in the report</small></div>
-        <blockquote>{c.original}</blockquote>
+        <blockquote lang={scriptOf(c.original)}>{c.original}</blockquote>
         {c.checks.length?<ul>{c.checks.map(x=><li key={x}>{x}</li>)}</ul>:<small>No negation, hypothetical or past-time wording detected. Check playback anyway.</small>}
         <label className="pc-check"><input type="checkbox" checked={d.attribution} onChange={e=>setDrafts({...drafts,[i]:{...d,attribution:e.target.checked}})}/>The speaker in this recording says these exact words about themselves</label>
         <label className="pc-check"><input type="checkbox" checked={d.reviewed} onChange={e=>setDrafts({...drafts,[i]:{...d,reviewed:e.target.checked}})}/>I replayed it and checked negation, conditional wording and when it happened</label>
@@ -60,8 +61,9 @@ export function SpeakerWords({session,turns,ready,speaker,language,delivery,quot
     {quotes.length?quotes.map((q,i)=>{const near=cuts.filter(c=>Math.abs(c.start_sec-q.start_sec)<=10)
       return <article key={i} className="wd-card confirmed">
         <div className="bar"><button onClick={()=>seek(q.start_sec)}><Play/>{time(q.start_sec)}</button><small>{q.speaker} · {q.language}{q.event_time?' · refers to '+q.event_time:''}</small></div>
-        <blockquote>“{q.original}”</blockquote>
+        <blockquote lang={scriptOf(q.original)}>“{q.original}”</blockquote>
         {q.context&&<small>{q.context}</small>}
+        <TranslationField original={q.original} value={q.translation} change={t=>setQuotes(quotes.map((x,j)=>j===i?{...x,translation:t}:x))}/>
         <small>Recorded context: {near.length?near.length+' suspected edit'+(near.length>1?'s':'')+' within 10 seconds. ':'No suspected edits nearby. '}
           <button className="wd-link" onClick={()=>showDelivery(q.start_sec)}>Open the separate delivery timeline at {time(q.start_sec)}</button></small>
         <button onClick={()=>setQuotes(quotes.filter((_,j)=>j!==i))}>Remove</button>

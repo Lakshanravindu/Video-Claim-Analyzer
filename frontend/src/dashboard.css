@@ -53,3 +53,31 @@
 .ov-file svg{width:16px;height:16px}
 .export .primary{max-width:280px}
 @media(max-width:640px){.rl-row{grid-template-columns:1fr auto}.rl-row select{grid-column:1}.tabs button{padding:9px 10px;font-size:13px}}
+/* Sinhala text: system fonts that shape conjuncts (ශ්‍රී) correctly, with room for vowel signs. */
+:lang(si){font-family:"Noto Sans Sinhala","Nirmala UI","Iskoola Pota","Segoe UI",sans-serif;line-height:1.75}
+.lg-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0}
+.lg-summary div{padding:13px 15px;background:#f5f8ff;border-radius:11px}
+.lg-summary small{display:block;color:var(--muted)}
+.lg-status{list-style:none;padding:0;margin:0 0 10px;display:grid;gap:6px}
+.lg-status li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 13px;border:1px solid var(--line);border-radius:9px;font-size:14px}
+.lg-status li span{color:#8a5a00}
+.lg-status li.ok span{color:#2c8a5a}
+.language h3{margin:24px 0 4px}
+.lg-rows{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
+.lg-rows li{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 12px;background:#f9fbfe;border:1px solid var(--line);border-radius:9px}
+.lg-rows li>span{flex:1;min-width:140px;display:flex;flex-direction:column}
+.lg-rows li small{color:var(--muted)}
+.lg-rows button{color:var(--blue);font-size:13px;gap:4px;display:inline-flex;align-items:center}
+.lg-rows svg{width:13px;height:13px}
+.lg-rows select,.lg-rows input{width:auto;min-width:150px}
+.lg-empty{color:var(--muted);font-size:14px}
+.lg-add{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.lg-add input{flex:1;min-width:160px}
+.tl{margin:10px 0;font-size:14px}
+.tl summary{cursor:pointer;color:var(--blue);font-weight:600}
+.tl label{display:flex;gap:10px;align-items:center;padding:8px 0}
+.tl select{width:auto}
+.tl small{color:var(--muted)}
+.pc-languages{display:grid;gap:4px}
+.pc-wording{gap:6px}
+.pc-wording button:not(.outline){background:#f2f5fb;border-radius:7px;padding:6px 10px;font-size:13px;color:var(--blue)}

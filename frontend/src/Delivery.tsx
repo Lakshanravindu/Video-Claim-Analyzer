@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {scriptOf} from './Language'
 import {CircleAlert,CircleCheck,CircleHelp,CircleMinus,Play} from 'lucide-react'
 import {time} from './Interview'
 import './delivery.css'
@@ -143,13 +144,14 @@ export function DeliveryPanel({delivery:d,duration,now,seek,political}:{delivery
     {s.available?<Tiles rows={[
       ['Pace',num(s.wpm,0)+' words/min','Elapsed time incl. pauses'],
       ['Active-speech pace',s.active_wpm==null?'Unavailable':num(s.active_wpm,0)+' words/min','Voiced time only'],
+      ...(s.syllables_per_min!=null?[['Sinhala syllable rate',num(s.syllables_per_min,0)+' / min','Approximate · not yet validated'] as [string,string,string]]:[]),
       ['Pauses over 0.7 s',String(s.pauses.count),s.pauses.count?`Mean ${num(s.pauses.mean_sec)} s · longest ${num(s.pauses.longest_sec)} s`:''],
       ['Leading / trailing silence',num(s.pauses.leading_sec)+' s / '+num(s.pauses.trailing_sec)+' s'],
       ['Fillers',s.fillers_per_min==null?String(s.fillers.length):num(s.fillers_per_min)+' / min','May be incomplete'],
       ['Repeats',String(repeats.length)],
     ]}/>:<p>{s.reason}{s.pauses?` · ${s.pauses.count} pauses over 0.7 s from the sound level.`:''}</p>}
-    {s.available&&<small>Count method · {s.count_method}. Pace targets differ between Sinhala and English, so no single target is applied.</small>}
-    {!!s.fillers?.length&&<div className="dl-spans">{s.fillers.map((x:Item,i:number)=><button key={i} onClick={()=>seek(x.start_sec)}><Play/>{time(x.start_sec)} “{x.text}”</button>)}</div>}
+    {s.available&&<small>Count method · {s.count_method}. Pace targets differ between Sinhala and English, so no single target is applied.{s.validated&&s.language!=='en'&&!s.validated.fillers?' Sinhala fillers and pace are not yet validated with native speakers.':''}</small>}
+    {!!s.fillers?.length&&<div className="dl-spans">{s.fillers.map((x:Item,i:number)=><button key={i} onClick={()=>seek(x.start_sec)}><Play/>{time(x.start_sec)} <span lang={scriptOf(x.text)}>“{x.text}”</span></button>)}</div>}
     {!!repeats.length&&<div className="dl-spans">{repeats.map((x,i)=><span key={i}><button onClick={()=>seek(x.start_sec)}><Play/>{time(x.start_sec)} “{x.text}”</button>
       <button className="dl-dismiss" aria-label={'Dismiss repeat '+x.text+' as deliberate emphasis'} onClick={()=>setHidden(new Set([...hidden,x.text+x.start_sec]))}>Deliberate</button></span>)}</div>}
     {v.available?<Tiles rows={[

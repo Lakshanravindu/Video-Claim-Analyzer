@@ -54,12 +54,13 @@ export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;st
   const d=raw.delivery||undefined
   const duration=raw.duration_sec
   const language=raw.profile.language||'auto'
+  const spoken=raw.language_review?.language||language
   const edits=o.mode==='practice'?o.work?.rows.map(r=>r.text):o.political?.turns.map(t=>t.text)
   const roles=o.political?.turns.map(t=>({speaker:'Speaker',question:'Interviewer',quotation:'Quoted material'} as Record<string,string>)[t.role]??null)
   const transcript:T.Segment[]=o.includeTranscript?raw.segments.map((s,i)=>{
     const reviewed=edits?.[i]??s.text
     return {...span(s),speaker:roles?.[i]??null,original:s.text,reviewed,
-      words:(s.words||[]).map(w=>({...span(w),text:w.text,language,approximate:reviewed!==s.text}))}
+      words:(s.words||[]).map(w=>({...span(w),text:w.text,language:w.language||spoken,approximate:reviewed!==s.text}))}
   }):[]
   const quality:T.Measure[]=(d?.quality||[]).map(q=>({
     ...(q.spans[0]?span(q.spans[0]):{start_sec:0,end_sec:duration}),metric:'quality.'+q.id,
@@ -69,6 +70,7 @@ export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;st
   const metrics:T.Measure[]=d?[
     measure('pace_wpm',s.wpm,'words/min',duration,['Elapsed time including pauses']),
     measure('active_pace_wpm',s.active_wpm,'words/min',duration),
+    ...(s.syllables_per_min!=null?[measure('sinhala_syllables_per_min',s.syllables_per_min,'syllables/min',duration,['Approximate','Not yet validated with native speakers'])]:[]),
     measure('pauses',s.pauses?.count,'pauses over 0.7 s',duration,[s.pause_source||'']),
     measure('fillers_per_min',s.fillers_per_min,'per minute',duration,['May be incomplete']),
     measure('repetitions',s.repetitions?.length,'count',duration),
@@ -85,7 +87,7 @@ export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;st
   const common={schema_version:SCHEMA_VERSION as '1.1',measurement_version:d?.measurement_version||'none',
     generated_at:new Date().toISOString(),duration_sec:duration,tier:raw.tier as T.Report['tier'],
     answer_points:answerPoints(o.points,o.responses),cross_checks:[],visual_checks:[],skipped_checks:skipped,
-    languages:[language],transcript,transcript_omitted:!o.includeTranscript,
+    languages:spoken==='mixed'?['si','en']:[spoken],transcript,transcript_omitted:!o.includeTranscript,
     warnings:[raw.warning,...(d?.warnings||[])].filter(Boolean),quality,metrics,changes,
     methodology:METHODOLOGY,limitations:LIMITATIONS}
   if(o.mode==='practice'){
@@ -110,7 +112,7 @@ export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;st
       retrieved_at:x.retrieved_at,locator:x.locator,preview:x.preview,language:x.language||'',stance:x.stance,
       limitations:[...x.limitations,...(x.timing==='after_event'?['Published after the recording']:[])]})),
     evidence_strength:c.status==='checked'?c.evidence_strength:null,strength_reason:c.strength_reason,
-    calculations:c.calculations.slice(0,20)}))
+    calculations:c.calculations.slice(0,20),translation:c.translation||null}))
   const comparisons:T.Comparison[]=(p?.comparisons||[]).map(c=>({first:c.first,second:c.second,spans:c.spans,
     sources:[],scope_differences:c.scope_differences,explanation:c.explanation,category:c.category}))
   return {...common,mode:'political',claims,comparisons,speaker_quotes:o.quotes}

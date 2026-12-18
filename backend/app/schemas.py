@@ -32,6 +32,14 @@ class Span(Model):
         return self
 
 
+class Translation(Model):
+    """A translation kept beside the original wording, never in place of it (section 3)."""
+    text: Text = Field(min_length=1)
+    language: Literal["en", "si"]
+    by: Literal["user", "astra"]
+    reviewed: bool
+
+
 class Word(Span):
     text: Short
     language: Short
@@ -92,6 +100,7 @@ class Claim(Model):
     evidence_strength: Literal["high", "medium", "low"] | None
     strength_reason: Short
     calculations: list[Short] = Field(max_length=20)
+    translation: Translation | None = None
 
     @model_validator(mode="after")
     def rules(self):
@@ -184,6 +193,7 @@ class SpeakerQuote(Span):
     context: Text
     event_time: Short | None
     confirmed: Literal[True]
+    translation: Translation | None = None
 
 
 class Base(Model):

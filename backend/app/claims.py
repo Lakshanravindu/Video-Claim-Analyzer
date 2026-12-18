@@ -10,6 +10,8 @@ from decimal import Decimal, InvalidOperation
 
 from pydantic import BaseModel, Field
 
+from . import lang
+
 # English and Sinhala scale words, including South Asian lakh and crore.
 SCALES = {
     "thousand": 10**3, "k": 10**3, "lakh": 10**5, "lakhs": 10**5, "lac": 10**5,
@@ -66,8 +68,10 @@ class Figure:
 
 
 def figures(text):
+    """Figures with offsets into the original text. Sinhala number words and digits are read too."""
     found = []
-    for m in FIGURE.finditer(text):
+    norm, mapping = lang.normalize(text.translate(lang.LITH))
+    for m in FIGURE.finditer(norm):
         try:
             number = Decimal(m["num"].replace(",", ""))
         except InvalidOperation:
@@ -82,7 +86,8 @@ def figures(text):
                 if word and (word == key or (not key.isascii() and word.startswith(key))):
                     scale = size
         currency = re.sub(r"[\s.]", "", (m["cur"] or "").casefold())
-        found.append(Figure(m.start(), m.end(), m[0].strip(), number, scale, percent, points,
+        start, end = mapping[m.start()], mapping[m.end()]
+        found.append(Figure(start, end, text[start:end].strip(), number, scale, percent, points,
                             {"රු": "rs", "රුපියල්": "rs", "lkr": "rs", "us$": "$", "usd": "$"}.get(currency, currency)))
     return found
 

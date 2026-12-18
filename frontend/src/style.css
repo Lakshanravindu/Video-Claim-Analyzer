@@ -5,7 +5,7 @@
 .review article{margin-bottom:12px}
 .review a{color:var(--blue);font-weight:600}
 *{box-sizing:border-box}
-:root{font:15px "Segoe UI",Arial,sans-serif;color:#182338;background:#f6f8fc;--blue:#335be7;--muted:#63708a;--line:#dfe5ef;color-scheme:light}
+:root{font:15px "Segoe UI","Nirmala UI","Noto Sans Sinhala","Iskoola Pota",Arial,sans-serif;color:#182338;background:#f6f8fc;--blue:#335be7;--muted:#63708a;--line:#dfe5ef;color-scheme:light}
 button,textarea,input{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:550}
 button:not(:disabled):hover{filter:brightness(.95);color:var(--blue)}

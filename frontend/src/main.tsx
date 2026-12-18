@@ -14,6 +14,8 @@ import {assess} from './assessment'
 import {SpeakingQuality,EvidenceSummary} from './AssessmentPanels'
 import {Political,type Correction} from './Political'
 import {FaceOverlay,LivePanel,FaceDetails,PlaybackDetails,type LiveFace} from './Live'
+import {LiveCoach,ReportCard} from './Coach'
+import type {Scorecard} from './generated-types'
 import {CrossCheck,VisualCheck,type CrossItem,type VisualRecord} from './Advanced'
 import {DeliveryPanel} from './Delivery'
 import {AnswerRelevance,type Proposal,type Question} from './Coverage'
@@ -25,7 +27,12 @@ import {ProfilePanel} from './ProfilePanel'
 import type {ProfileSnapshot,SpeakerQuote} from './generated-types'
 
 const STAGES=['Uploading locally…','Checking video and sound…','Transcribing speech on this computer…','Measuring voice and pauses…','Checking picture and face…']
-const tabsFor=(practice:boolean,tier?:string)=>[
+// Interview practice shows the report card first; measurement tabs appear only with the details toggle.
+const PRACTICE_MAIN=[['card','Report card'],['transcript','Transcript'],['star','Self-review'],['profile','Progress'],['export','Export']]
+const PRACTICE_DETAILS=[['speaking','Speaking quality'],['face','Face'],['voice','Voice'],['body','Body'],['delivery','Timeline'],
+  ['coach','Answer coaching'],['relevance','Answer relevance'],['language','Language check'],['technical','Technical details']]
+const tabsFor=(practice:boolean,tier?:string,details=false)=>practice?[...PRACTICE_MAIN,
+  ...(details?[...PRACTICE_DETAILS,...(tier==='advanced'?[['cross','Cross-check']]:[])]:[])]:[
   ['overview','Overview'],['profile','Profile'],['speaking','Speaking quality'],['face','Face'],['voice','Voice'],['body','Body'],['delivery','Timeline'],
   ...(practice?[['coach','Coach']]:[['claims','Claims & sources'],['visual','Visual check']]),
   ['relevance','Answer relevance'],
@@ -89,6 +96,8 @@ function Studio(){
   const [playing,setPlaying]=useState(false)
   const [meshOn,setMeshOn]=useState(true)
   const [labelsOn,setLabelsOn]=useState(true)
+  const [card,setCard]=useState<Scorecard>()
+  const [details,setDetails]=useState(false)
   const [meshStatus,setMeshStatus]=useState('')
   const [liveFace,setLiveFace]=useState<LiveFace|null>(null)
   useEffect(()=>{if(online&&!catalog)loadCatalog().then(setCatalog).catch(()=>{})},[online,catalog])
@@ -111,7 +120,7 @@ function Studio(){
 
   function choose(next?:File){
     setSession(undefined);setWork(undefined);setEarlier([]);setWithTranscript(false)
-    setNotes({});setPlan([]);setPlanNote('');setNow(0);setMeshStatus('');setPlaying(false);setLiveFace(null);setCross([]);setVisualChecks([]);setCorrection(undefined);setPolitical(undefined);setPoints([]);setQuotes([]);setTab('overview');setDirty(false);setExportNote('')
+    setNotes({});setPlan([]);setPlanNote('');setNow(0);setMeshStatus('');setPlaying(false);setLiveFace(null);setCross([]);setVisualChecks([]);setCorrection(undefined);setPolitical(undefined);setPoints([]);setQuotes([]);setTab('overview');setCard(undefined);setDirty(false);setExportNote('')
     setError('');setReady(false);setChecked(false);setReport(undefined);setFile(undefined)
     if(!next)return
     if(!/\.(mp4|mov|webm)$/i.test(next.name))return setError('Choose an MP4, MOV or WebM video.')
@@ -130,7 +139,7 @@ function Studio(){
         if(result.delivery?.error){
           result.delivery={...result.delivery,quality:[],voice:{},speech:{},face:null,changes:[],change_notes:{},windows:{},series:{},skipped:[],warnings:[]}
         }
-        setReport(result);setWork(initialWork(result,Math.min(20,maximum)))
+        setReport(result);setWork(initialWork(result,Math.min(20,maximum)));setTab(result.mode==='practice'?'card':'overview')
         window.scrollTo(0,0)
       }
     }catch(e){
@@ -138,7 +147,8 @@ function Studio(){
     }finally{setBusy('');controller.current=null}
   }
   useEffect(()=>{if(report)setDirty(true)},[report,work,political,notes,points,quotes,plan,cross,visualChecks,earlier,withTranscript])
-  const tabs=tabsFor(practice,report?.tier)
+  const tabs=tabsFor(practice,report?.tier,details)
+  useEffect(()=>{if(practice&&!details&&PRACTICE_DETAILS.some(([id])=>id===tab||tab==='cross'))setTab('card')},[practice,details,tab])
   const reviewedText=(practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text))||report?.segments.map(x=>x.text)||[]
   function applyCorrection(segment:number,text:string,at:number){
     if(practice&&work){
@@ -165,7 +175,7 @@ function Studio(){
   const assessment=useMemo(()=>report?assess(report,political,work):undefined,[report,political,work])
   const built=()=>report&&buildReport({raw:report,assessment,earlier,mode,question,work,star:notes.steps||[],political,points,responses,quotes,
     includeTranscript:withTranscript,checklist:items.map(([label])=>label),plan,cross,visual:visualChecks,
-    reads:cross.length+visualChecks.length})
+    reads:cross.length+visualChecks.length,scorecard:card})
   async function makePlan(){
     if(!report)return
     const s=report.delivery?.speech||{}
@@ -184,7 +194,7 @@ function Studio(){
     try{printReport(await validate(preview),{presetName:practice?presetName(catalog,report?.profile.preset):undefined});setExportNote('Validated. Choose “Save as PDF” in the print dialog.')}
     catch(e){setExportNote(e instanceof Error?e.message:String(e))}
   }
-  const preview=useMemo(built,[report,mode,assessment,earlier,question,work,notes,political,points,quotes,withTranscript,plan,cross,visualChecks,catalog])
+  const preview=useMemo(built,[report,mode,assessment,earlier,question,work,notes,political,points,quotes,withTranscript,plan,cross,visualChecks,catalog,card])
   const current=preview&&practice?attempt(preview):undefined
   function retry(next:string){
     setPrevious(current);setQuestion(next);setRecord(true);choose();window.scrollTo(0,0)
@@ -209,8 +219,8 @@ function Studio(){
     </nav></header>
     <main>
       <div className="lv-heading"><div>
-      <h1>{report?(practice?'Recording overview':'Statement review'):'New analysis'}</h1>
-      <p>{report?(practice?'Review your video quality and jump to quiet sections.':'Review the transcript below, check figures and compare sources.'):'Choose a workflow, then add your video to get started.'}</p>
+      <h1>{report?(practice?'Interview report':'Statement review'):'New analysis'}</h1>
+      <p>{report?(practice?'Play your answer to watch your score build up. Every note links to its moment in the video.':'Review the transcript below, check figures and compare sources.'):'Choose a workflow, then add your video to get started.'}</p>
       </div>
       {report&&<div className="lv-actions">
         <button className="outline" disabled={coaching} onClick={()=>{setPrevious(undefined);choose();window.scrollTo(0,0)}}><RotateCcw/> New analysis</button>
@@ -241,7 +251,7 @@ function Studio(){
               else if(!v.videoWidth)setError('This file has no playable video.')
               else setReady(true)
             }} onError={()=>{setError('Your browser could not play this video. Try H.264 MP4.');setReady(false)}}/>
-            {report&&available&&<FaceOverlay video={player} enabled={meshOn} labels={labelsOn} movement={report.delivery?.face?.movement} onFace={setLiveFace} onStatus={setMeshStatus}/>}</div>
+            {report&&available&&<FaceOverlay video={player} enabled={meshOn&&(!practice||details)} labels={labelsOn} movement={report.delivery?.face?.movement} onFace={setLiveFace} onStatus={setMeshStatus}/>}</div>
             {!report&&<div className="filename"><FileVideo/><span>{file.name}</span>{(file.size/1e6).toFixed(1)} MB</div>}</>:
           record?<Recorder onFile={choose}/>:<>
             <input hidden type="file" ref={input} accept=".mp4,.webm,.mov" onChange={e=>{choose(e.target.files?.[0]);e.target.value=''}}/>
@@ -256,7 +266,7 @@ function Studio(){
           {!report&&<div className="privacy"><ShieldCheck/>Your video and audio stay on this device.</div>}
           {!report&&practice&&record&&<p>{question}</p>}
         </section>
-        {report?<LivePanel {...{report,now,playing,face,tracking,political,go}} assessment={assessment!}/>:<section>
+        {report?(practice?<LiveCoach {...{report,now,playing,card,go}}/>:<LivePanel {...{report,now,playing,face,tracking,political,go}} assessment={assessment!}/>):<section>
           <h2>Analysis settings</h2>
           {practice&&!busy&&<ProfileInputs profile={profile} catalog={catalog} change={p=>{
             if(question===generate(profile,index,catalog)||question===generate(profile,index))setQuestion(generate(p,index,catalog))
@@ -298,8 +308,10 @@ function Studio(){
             onClick={()=>setTab(id)} onKeyDown={e=>{
               const list=tabs.map(x=>x[0]);const at=list.indexOf(tab)
               const next=e.key==='ArrowRight'?list[(at+1)%list.length]:e.key==='ArrowLeft'?list[(at-1+list.length)%list.length]:null
-              if(next){e.preventDefault();setTab(next);document.getElementById('tab-'+next)?.focus()}}}>{label}</button>)}</div>
+              if(next){e.preventDefault();setTab(next);document.getElementById('tab-'+next)?.focus()}}}>{label}</button>)}
+          {practice&&<label className="details-toggle"><input type="checkbox" checked={details} onChange={e=>setDetails(e.target.checked)}/>Measurement details</label>}</div>
         {tabs.map(([id])=><div key={id} role="tabpanel" id={'panel-'+id} aria-labelledby={'tab-'+id} hidden={tab!==id}>
+          {id==='card'&&<ReportCard {...{report,session,maximum,card,setCard,seek}} busy={coaching} setBusy={setCoaching}/>}
           {id==='profile'&&preview?.profile&&<ProfilePanel profile={preview.profile} seek={seek} go={go} setEarlier={setEarlier}/>}
           {id==='speaking'&&assessment&&<SpeakingQuality {...{assessment,go,seek,practice}} standard={report.tier!=='free'}/>}
           {id==='overview'&&!practice&&<EvidenceSummary {...{political,now,seek,go}}/>}

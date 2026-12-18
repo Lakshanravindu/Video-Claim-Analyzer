@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {AudioLines,ArrowRight,Check,CircleHelp,CloudUpload,Download,FileText,FileVideo,Landmark,Mic,Monitor,RotateCcw,ShieldCheck,Video,X,LoaderCircle,Shuffle,ScanLine,Circle,CircleCheck} from 'lucide-react'
 import {analyze,post,release,type Report,type Session} from './api'
-import {checklistFor,loadCatalog,presetName,type Catalog,type PlanStep} from './presets'
+import {checklistFor,loadCatalog,presetName,promptsFor,type Catalog,type PlanStep} from './presets'
 import {printReport} from './pdf'
 import {Interview,defaultProfile,ProfileInputs,generate,initialWork,LANGUAGE_NAMES,type Work} from './Interview'
 import {LanguageCheck} from './Language'
@@ -16,6 +16,8 @@ import {Political,type Correction} from './Political'
 import {FaceOverlay,LivePanel,FaceDetails,PlaybackDetails,type LiveFace} from './Live'
 import {LiveCoach,ReportCard} from './Coach'
 import {LiveWhileAnalyzing,SpeechExtras,claimMoments} from './Speech'
+import {Progress} from './Progress'
+import {load as loadHistory,save as saveHistory,entryFrom,type Entry} from './history'
 import type {Partial} from './scorecard'
 import type {Scorecard} from './generated-types'
 import {CrossCheck,VisualCheck,type CrossItem,type VisualRecord} from './Advanced'
@@ -30,11 +32,11 @@ import type {ProfileSnapshot,SpeakerQuote} from './generated-types'
 
 const STAGES=['Uploading locally…','Checking video and sound…','Transcribing speech on this computer…','Measuring voice and pauses…','Checking picture and face…']
 // Interview practice shows the report card first; measurement tabs appear only with the details toggle.
-const PRACTICE_MAIN=[['card','Report card'],['transcript','Transcript'],['star','Self-review'],['profile','Progress'],['export','Export']]
-const PRACTICE_DETAILS=[['speaking','Speaking quality'],['face','Face'],['voice','Voice'],['body','Body'],['delivery','Timeline'],
+const PRACTICE_MAIN=[['card','Report card'],['transcript','Transcript'],['star','Self-review'],['progress','Progress'],['export','Export']]
+const PRACTICE_DETAILS=[['profile','Profile & compare'],['speaking','Speaking quality'],['face','Face'],['voice','Voice'],['body','Body'],['delivery','Timeline'],
   ['coach','Answer coaching'],['relevance','Answer relevance'],['language','Language check'],['technical','Technical details']]
-const SPEECH_MAIN=[['card','Speech review'],['claims','Fact-check'],['words','Quotes'],['transcript','Transcript'],['profile','Progress'],['export','Export']]
-const SPEECH_DETAILS=[['overview','Overview'],['speaking','Speaking quality'],['face','Face'],['voice','Voice'],['body','Body'],['delivery','Timeline'],
+const SPEECH_MAIN=[['card','Speech review'],['claims','Fact-check'],['words','Quotes'],['transcript','Transcript'],['progress','Progress'],['export','Export']]
+const SPEECH_DETAILS=[['overview','Overview'],['profile','Profile & compare'],['speaking','Speaking quality'],['face','Face'],['voice','Voice'],['body','Body'],['delivery','Timeline'],
   ['visual','Visual check'],['relevance','Answer relevance'],['language','Language check'],['technical','Technical details']]
 /** gpt-transcribe is billed per minute of audio; the server checks the spending limit as well. */
 const CLOUD_USD_PER_MINUTE=.0045
@@ -100,6 +102,8 @@ function Studio(){
   const [card,setCard]=useState<Scorecard>()
   const [details,setDetails]=useState(false)
   const [parts,setParts]=useState<Partial[]>([])
+  const [history,setHistory]=useState<Entry[]>(()=>loadHistory())
+  const [attemptId,setAttemptId]=useState('')
   const [meshStatus,setMeshStatus]=useState('')
   const [liveFace,setLiveFace]=useState<LiveFace|null>(null)
   useEffect(()=>{if(online&&!catalog)loadCatalog().then(setCatalog).catch(()=>{})},[online,catalog])
@@ -134,7 +138,7 @@ function Studio(){
     const cloudOn=cloudAllowed&&cloud
     const c=new AbortController()
     controller.current=c
-    setError('');setParts([])
+    setError('');setParts([]);setAttemptId(new Date().toISOString())
     try{
       const result=await analyze(file,mode,practice?question:'',c.signal,m=>{setBusy(m);setStage(m)},
         practice?profile:{...defaultProfile,language:profile.language,reply_language:profile.reply_language},tier,setSession,visual,p=>setParts(x=>[...x,...p]),cloudOn)
@@ -151,7 +155,16 @@ function Studio(){
   }
   useEffect(()=>{if(report)setDirty(true)},[report,work,political,notes,points,quotes,plan,cross,visualChecks,earlier,withTranscript])
   const tabs=tabsFor(practice,report?.tier,details)
+  const bank=useMemo(()=>practice?promptsFor(catalog,profile)||[]:[],[practice,catalog,profile])
   const cloudAllowed=!practice&&tier!=='free'&&hasKey&&['si','mixed'].includes(profile.language)
+  // Each scored attempt is saved to this browser's progress history (scores only).
+  useEffect(()=>{
+    if(!report||!card||!attemptId)return
+    const title=practice?question:(political?.metadata.speaker.trim()||file?.name||'Speech')
+    setHistory(saveHistory(entryFrom({id:attemptId,mode:report.mode,title,duration:report.duration_sec,card,
+      wpm:report.delivery?.speech?.wpm,fillers_per_min:report.delivery?.speech?.fillers_per_min})))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[card,attemptId])
   const moments=useMemo(()=>practice?undefined:claimMoments(political),[practice,political])
   useEffect(()=>{if(!details&&(practice?PRACTICE_DETAILS:SPEECH_DETAILS).some(([id])=>id===tab||tab==='cross'))setTab('card')},[practice,details,tab])
   const reviewedText=(practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text))||report?.segments.map(x=>x.text)||[]
@@ -212,7 +225,10 @@ function Studio(){
       setDirty(false);setExportNote('Validated against schema 1.1 and downloaded.')
     }catch(e){setExportNote(e instanceof Error?e.message:String(e))}
   }
-  const go=(t:string)=>{setTab(t);setTimeout(()=>document.getElementById('panel-'+t)?.scrollIntoView({block:'start'}),0)}
+  const go=(t:string)=>{
+    // Links to a detail tab open Measurement details first, so the tab exists.
+    if((practice?PRACTICE_DETAILS:SPEECH_DETAILS).some(([id])=>id===t)||t==='cross')setDetails(true)
+    setTab(t);setTimeout(()=>document.getElementById('panel-'+t)?.scrollIntoView({block:'start'}),0)}
   const step=STAGES.indexOf(stage)
   const available=visual&&hasVision
   const face=available&&meshOn?liveFace:null
@@ -278,6 +294,10 @@ function Studio(){
             setProfile(p)
           }}/>}
           <div className="label">{practice?(profile.preset==='interview'?'Interview question':'Prompt or topic'):'Review focus'}{practice&&<button disabled={!!busy} onClick={()=>{setIndex(index+1);setQuestion(generate(profile,index+1,catalog))}}><Shuffle/> Next prompt</button>}</div>
+          {practice&&!!bank.length&&<select className="qb" aria-label="Question bank" disabled={!!busy} value={bank.includes(question)?question:''}
+            onChange={e=>{if(e.target.value){setQuestion(e.target.value);setIndex(bank.indexOf(e.target.value))}}}>
+            <option value="">Choose from the question bank ({bank.length})…</option>
+            {bank.map(q=><option key={q} value={q}>{q}</option>)}</select>}
           {practice?<textarea aria-label="Interview question" disabled={!!busy} value={question} maxLength={1000} onChange={e=>setQuestion(e.target.value)}/>:<>
             <small>Check public statements against records, verify numbers and compare earlier quotes.</small>
             <div className="pc-languages">
@@ -322,6 +342,7 @@ function Studio(){
           {id==='card'&&<ReportCard {...{report,session,maximum,card,setCard,seek,go}} busy={coaching} setBusy={setCoaching}
             turns={practice?undefined:political?.confirmed?political.turns.filter(t=>t.role==='speaker').map(t=>t.index):null}>
             {!practice&&<SpeechExtras {...{political,quotes,seek,go}}/>}</ReportCard>}
+          {id==='progress'&&<Progress mode={report.mode} {...{history,setHistory,go}} currentId={card?attemptId:undefined}/>}
           {id==='profile'&&preview?.profile&&<ProfilePanel profile={preview.profile} seek={seek} go={go} setEarlier={setEarlier}/>}
           {id==='speaking'&&assessment&&<SpeakingQuality {...{assessment,go,seek,practice}} standard={report.tier!=='free'}/>}
           {id==='overview'&&!practice&&<EvidenceSummary {...{political,now,seek,go}}/>}
@@ -363,9 +384,10 @@ function Studio(){
             reviewed={practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text)}/>}
           {id==='star'&&<Review question={question} notes={notes} update={setNotes} items={items} title={reviewTitle}/>}
           {id==='export'&&<section className="review export">
-            <h2>Behavioral &amp; communication profile</h2>
-            <div className="pc-row"><button className="outline" onClick={()=>go('profile')}>Preview profile &amp; compare videos</button></div>
-            <p>The report follows schema 1.1 and is checked by the local server before download. Both formats include the profile, strengths, review points, movement summaries, comparisons, timestamps, sources{practice?', the rubric version':''} and summary measurements. The report includes selected movement timestamps. The full event list and live model scores stay in this view.</p>
+            <h2>Export report</h2>
+            <div className="pc-row"><button className="outline" onClick={()=>go('progress')}>See your progress</button>
+              <button className="outline" onClick={()=>go('profile')}>Profile &amp; compare videos</button></div>
+            <p>The report follows schema 1.1 and is checked by the local server before download. Both formats start with the {practice?'report card':'speech review'} and include the profile, strengths, review points, movement summaries, comparisons, timestamps, sources{practice?', the rubric version':''} and summary measurements. The report includes selected movement timestamps. The full event list and live model scores stay in this view.</p>
             <label className="pc-check"><input type="checkbox" checked={withTranscript} onChange={e=>setWithTranscript(e.target.checked)}/>Include the transcript (original and reviewed text)</label>
             <ul className="dl-notes"><li>Never included: private practice notes, how-you-felt notes, raw video or audio, face landmarks, access tokens.</li>
               <li>{practice?'Self-review checks and the practice plan are included.':'Claims keep their quoted words even without the transcript.'}</li>
@@ -380,10 +402,10 @@ function Studio(){
       </>}
     </main>
     <dialog ref={help}><div className="bar"><h2>How it works</h2><button aria-label="Close" onClick={()=>help.current?.close()}><X/></button></div>
-      <p>1. Select a workflow and upload a short video, or record with your camera and microphone.</p>
-      <p>2. Preview it, confirm permission and run the local checks. FFmpeg reads the picture and sound on this computer.</p>
-      <p>3. Review recording quality and the delivery timeline. Each signal is compared only with the rest of the same recording.</p>
-      <p>4. Replay any marker or export the report before closing this tab. Temporary media is removed after processing.</p>
+      <p>1. Choose <b>Speaking practice</b> to rehearse interview answers, or <b>Political statement</b> to review a public speech. Upload a short video, or record an answer with live cues from your camera and microphone.</p>
+      <p>2. Confirm permission and analyze. The video can play while it is analyzed; the measurements run on this computer.</p>
+      <p>3. Open the report card. In Standard mode, approve the cost to get AI scores, what to fix and what to keep, each with a moment to replay. For speeches, mark the speaker's turns and check claims in Fact-check.</p>
+      <p>4. Track your scores in Progress and export the report as JSON or PDF before closing this tab. Measurement details shows every underlying measurement.</p>
       <small>Standard and Advanced requests require approval after transcript review. Standard sends only reviewed text. Advanced can also send one approved excerpt at a time: up to 30 seconds of sound and/or up to 12 still frames, cut on this device. Political review and Standard interview jobs expire after 30 minutes of inactivity. Delivery measurements and quiet intervals do not establish honesty, stress or mental state.</small>
     </dialog>
   </>

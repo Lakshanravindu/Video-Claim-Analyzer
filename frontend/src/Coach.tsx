@@ -160,6 +160,8 @@ export function ReportCard({report,session,maximum,card,setCard,seek,busy,setBus
     </div>}
     {children}
     <h3>Measurements</h3>
+    {report.transcription?.source==='openai'&&<p className="cc-note"><Info/>Transcribed with OpenAI {report.transcription.model} for {usd(report.transcription.cost_usd)}.
+      Phrase times are measured on this computer; word times inside a phrase are estimates, so pace and filler times are approximate.</p>}
     <div className="dl-tiles">
       {isSpeech?<div><small>Hand gestures</small><strong>{m.gestures}</strong><small>in the whole clip</small></div>:
       <div><small>Eye contact</small><strong>{pct(report.delivery?.face?.camera_facing_fraction??m.eyeContact)}</strong><small>of the time facing the camera</small></div>}

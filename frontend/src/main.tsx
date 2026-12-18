@@ -36,6 +36,9 @@ const PRACTICE_DETAILS=[['speaking','Speaking quality'],['face','Face'],['voice'
 const SPEECH_MAIN=[['card','Speech review'],['claims','Fact-check'],['words','Quotes'],['transcript','Transcript'],['profile','Progress'],['export','Export']]
 const SPEECH_DETAILS=[['overview','Overview'],['speaking','Speaking quality'],['face','Face'],['voice','Voice'],['body','Body'],['delivery','Timeline'],
   ['visual','Visual check'],['relevance','Answer relevance'],['language','Language check'],['technical','Technical details']]
+/** gpt-transcribe is billed per minute of audio; the server checks the spending limit as well. */
+const CLOUD_USD_PER_MINUTE=.0045
+const cloudCost=(seconds?:number)=>seconds&&Number.isFinite(seconds)?'About $'+(seconds/60*CLOUD_USD_PER_MINUTE).toFixed(3):'About $0.0045 a minute'
 const tabsFor=(practice:boolean,tier?:string,details=false)=>[...(practice?PRACTICE_MAIN:SPEECH_MAIN),
   ...(details?[...(practice?PRACTICE_DETAILS:SPEECH_DETAILS),...(tier==='advanced'?[['cross','Cross-check']]:[])]:[])]
 
@@ -69,6 +72,8 @@ function Studio(){
   const [hasKey,setHasKey]=useState(false)
   const [hasVision,setHasVision]=useState(false)
   const [visual,setVisual]=useState(true)
+  // OpenAI transcription sends the audio, so it is off until the user ticks it for each analysis.
+  const [cloud,setCloud]=useState(false)
   const [now,setNow]=useState(0)
   useEffect(()=>{return ()=>{if(session)void release(session)}},[session])
   const [checked,setChecked]=useState(false)
@@ -126,12 +131,13 @@ function Studio(){
   }
   async function start(){
     if(!file||!checked||!ready||busy)return
+    const cloudOn=cloudAllowed&&cloud
     const c=new AbortController()
     controller.current=c
     setError('');setParts([])
     try{
       const result=await analyze(file,mode,practice?question:'',c.signal,m=>{setBusy(m);setStage(m)},
-        practice?profile:{...defaultProfile,language:profile.language,reply_language:profile.reply_language},tier,setSession,visual,p=>setParts(x=>[...x,...p]))
+        practice?profile:{...defaultProfile,language:profile.language,reply_language:profile.reply_language},tier,setSession,visual,p=>setParts(x=>[...x,...p]),cloudOn)
       if(!c.signal.aborted){
         if(result.delivery?.error){
           result.delivery={...result.delivery,quality:[],voice:{},speech:{},face:null,changes:[],change_notes:{},windows:{},series:{},skipped:[],warnings:[]}
@@ -145,6 +151,7 @@ function Studio(){
   }
   useEffect(()=>{if(report)setDirty(true)},[report,work,political,notes,points,quotes,plan,cross,visualChecks,earlier,withTranscript])
   const tabs=tabsFor(practice,report?.tier,details)
+  const cloudAllowed=!practice&&tier!=='free'&&hasKey&&['si','mixed'].includes(profile.language)
   const moments=useMemo(()=>practice?undefined:claimMoments(political),[practice,political])
   useEffect(()=>{if(!details&&(practice?PRACTICE_DETAILS:SPEECH_DETAILS).some(([id])=>id===tab||tab==='cross'))setTab('card')},[practice,details,tab])
   const reviewedText=(practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text))||report?.segments.map(x=>x.text)||[]
@@ -261,7 +268,7 @@ function Studio(){
               <span className="browse">Browse files</span>
             </button></>}
           {error&&<p role="alert">{error}</p>}
-          {!report&&<div className="privacy"><ShieldCheck/>Your video and audio stay on this device.</div>}
+          {!report&&<div className="privacy"><ShieldCheck/>{cloudAllowed&&cloud?'Your video stays on this device. The audio is sent to OpenAI for transcription.':'Your video and audio stay on this device.'}</div>}
           {!report&&practice&&record&&<p>{question}</p>}
         </section>
         {report?(practice||!details?<LiveCoach {...{report,now,playing,card,go}} extra={moments}/>:<LivePanel {...{report,now,playing,face,tracking,political,go}} assessment={assessment!}/>):<section>
@@ -291,6 +298,8 @@ function Studio(){
             tier==='standard'?
             'Review cost before Astra '+(practice?'coaching':'speaking review and verification')+' · No audio or video sent'+(hasKey?'':' · Key required'):
             (!practice?'Local speaking estimate · Claim suggestions · Optional Tavily search':offlineSpeech?'Offline transcription · No API key':'Local checks · Manual transcript')}</small>
+          {cloudAllowed&&<><label><input type="checkbox" disabled={!!busy} checked={cloud} onChange={e=>setCloud(e.target.checked)}/>Transcribe the Sinhala speech with OpenAI · sends the audio</label>
+            <small className="details"><Monitor/>{cloudCost(player.current?.duration)} with gpt-transcribe. Much more accurate for Sinhala than the offline model. Word times inside each phrase are estimates.</small></>}
           <label><input type="checkbox" disabled={!!busy} checked={!visual} onChange={e=>setVisual(!e.target.checked)}/>Audio-only analysis · skip picture and face measurements</label>
           {visual&&!hasVision&&<small className="details"><ScanLine/>Face measurements need the local vision model. Picture quality still runs.</small>}
           <label><input type="checkbox" disabled={!!busy} checked={checked} onChange={e=>setChecked(e.target.checked)}/>I have permission to analyze this recording.</label>

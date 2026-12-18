@@ -233,11 +233,21 @@ class Base(Model):
         return self
 
 
+class PlanStep(Model):
+    focus: Short
+    exercise: Short
+    reason: Short
+    source: Literal["local", "astra"]
+
+
 class PracticeReport(Base):
     mode: Literal["practice"]
     coaching: Coaching | None
     question: Text
-    star_checklist: list[Short] = Field(default_factory=list, max_length=4)
+    # Checklist items the speaker ticked in their self-review (STAR for behavioral interviews).
+    star_checklist: list[Short] = Field(default_factory=list, max_length=12)
+    preset: Short | None = None
+    practice_plan: list[PlanStep] = Field(default_factory=list, max_length=8)
 
 
 class PoliticalReport(Base):

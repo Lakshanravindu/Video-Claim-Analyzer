@@ -3,16 +3,18 @@ speaker's own usable windows in this clip. There is no combined index and no emo
 import statistics
 
 WINDOW, STRIDE, MIN_WINDOWS, MIN_COVERAGE = 15.0, 5.0, 5, 0.5
-VISUAL = {"camera_facing", "face_visible", "head_yaw", "brow_movement"}
+VISUAL = {"camera_facing", "face_visible", "head_yaw", "brow_movement", "gesture_rate", "shoulder_movement"}
 # Provisional minimum practical changes. Not yet calibrated on annotated clips.
 MIN_CHANGE = {"pace_wpm": 25, "pauses": 2, "pitch_hz": 20, "level_db": 6,
-              "camera_facing": 0.3, "face_visible": 0.3, "head_yaw": 12, "brow_movement": 0.15}
+              "camera_facing": 0.3, "face_visible": 0.3, "head_yaw": 12, "brow_movement": 0.15,
+              "gesture_rate": 8, "shoulder_movement": 0.1}
 UNITS = {"pace_wpm": "words/min", "pauses": "pauses >0.7 s", "pitch_hz": "Hz", "level_db": "dBFS",
          "camera_facing": "fraction", "face_visible": "fraction", "head_yaw": "degrees",
-         "brow_movement": "blendshape score"}
+         "brow_movement": "blendshape score", "gesture_rate": "gestures/min", "shoulder_movement": "shoulder widths/s"}
 LABELS = {"pace_wpm": "Pace", "pauses": "Pauses", "pitch_hz": "Median pitch", "level_db": "Speech level",
           "camera_facing": "Camera-facing time (approximate)", "face_visible": "Face visibility",
-          "head_yaw": "Head turn", "brow_movement": "Eyebrow movement"}
+          "head_yaw": "Head turn", "brow_movement": "Eyebrow movement", "gesture_rate": "Hand gestures",
+          "shoulder_movement": "Shoulder movement"}
 
 
 def windows(duration):

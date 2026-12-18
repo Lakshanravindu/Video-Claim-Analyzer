@@ -85,6 +85,12 @@ export type Measure = {
   coverage: number
   warnings: string[]
 }
+export type PlanStep = {
+  focus: string
+  exercise: string
+  reason: string
+  source: "local" | "astra"
+}
 export type PoliticalReport = {
   schema_version: "1.1"
   measurement_version: string
@@ -132,6 +138,8 @@ export type PracticeReport = {
   coaching: Coaching | null
   question: string
   star_checklist?: string[]
+  preset?: string | null
+  practice_plan?: PlanStep[]
 }
 export type Rating = {
   dimension: string

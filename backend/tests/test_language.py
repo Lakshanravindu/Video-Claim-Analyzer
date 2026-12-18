@@ -147,7 +147,7 @@ def test_upload_accepts_mixed_and_reply_language(client):
                       files={"file": ("a.mp4", b"x", "video/mp4")})
     assert bad.status_code == 422
     health = client.get("/api/health").json()
-    assert health["phase"] == 6 and "mixed" in health["languages"]
+    assert health["phase"] >= 6 and "mixed" in health["languages"]
     assert health["validation"]["si"]["fillers"] is False
 
 

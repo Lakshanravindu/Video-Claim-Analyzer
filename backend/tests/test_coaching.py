@@ -38,7 +38,7 @@ def fake(monkeypatch):
         feedback = dict(coverage="partial",missing="Result",improvements=[note],strengths=[],points=points,
             ratings=[dict(segment=0,quote="tested",dimension=key,rating=3,reason="Clear example")
                      for key in coaching.WEIGHTS],rewrite="I tested it.",
-            follow_up="What changed?",practice_plan="Try again.")
+            follow_up="What changed?",practice_plan=["Try again."])
         return httpx.Response(200, request=httpx.Request("POST",url),
             json=dict(status="completed",usage=dict(input_tokens=1000,output_tokens=500,
                 input_tokens_details=dict(cached_tokens=100,cache_write_tokens=50),

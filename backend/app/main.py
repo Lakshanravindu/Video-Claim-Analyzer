@@ -18,7 +18,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / "backend/.env")
-from . import lang, media, search, speech, coaching, facts, claims, pipeline, vision, schemas, coverage, quotes
+from . import lang, plan, presets, media, search, speech, coaching, facts, claims, pipeline, vision, schemas, coverage, quotes
 
 TTL = int(os.getenv("JOB_TTL_MINUTES", "30")) * 60
 TEMP = ROOT / ".cache" / "jobs"
@@ -82,6 +82,8 @@ app = FastAPI(title="SpeakLens AI", lifespan=lifespan)
 app.include_router(search.router)
 app.include_router(schemas.router)
 app.include_router(coverage.router)
+app.include_router(presets.router)
+app.include_router(plan.router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
 
 
@@ -107,7 +109,7 @@ async def local_only(request: Request, call_next):
 def health():
     return {"status":"ok", "max_seconds":media.MAX_SECONDS, "max_bytes":media.MAX_BYTES,
             "speech":speech.available(), "astra":coaching.configured(),
-            "max_cents":coaching.MAX_CENTS, "phase":6, "vision":vision.available(), "schema_version":schemas.SCHEMA_VERSION,
+            "max_cents":coaching.MAX_CENTS, "phase":7, "pose":vision.pose_available(), "vision":vision.available(), "schema_version":schemas.SCHEMA_VERSION,
             "languages":list(lang.LANGUAGES), "validation":lang.VALIDATION}
 
 
@@ -161,13 +163,14 @@ async def upload(file: UploadFile, consent: bool = Form(...),
                  question: str = Form("",max_length=1000), transcript: bool = Form(False),
                  role: str = Form("",max_length=120), level: str = Form("",max_length=40),
                  kind: Literal["general","behavioral","technical"] = Form("general"),
+                 preset: Literal[tuple(presets.PRESETS)] = Form("interview"),
                  target: int = Form(0,ge=0,le=300),
                  language: Literal["auto","en","si","mixed"] = Form("auto"),
                  reply_language: Literal["auto","en","si"] = Form("auto"), visual: bool = Form(True)):
     expire()
     if tier == "standard" and mode=="practice" and not question.strip():
         raise HTTPException(422, "Standard coaching requires an interview question.")
-    profile = dict(role=role, level=level, kind=kind, target_seconds=target, language=language,
+    profile = dict(role=role, level=level, kind=kind, preset=preset, target_seconds=target, language=language,
                    reply_language=reply_language)
     if not consent:
         raise HTTPException(422, "Permission is required.")

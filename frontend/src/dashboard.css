@@ -81,3 +81,13 @@
 .pc-languages{display:grid;gap:4px}
 .pc-wording{gap:6px}
 .pc-wording button:not(.outline){background:#f2f5fb;border-radius:7px;padding:6px 10px;font-size:13px;color:var(--blue)}
+.ov-plan{margin:18px 0;padding:14px 16px;border:1px solid var(--line);border-radius:11px;background:#fbfcfe}
+.ov-plan .bar{flex-wrap:wrap;gap:8px}
+.ov-plan h3{margin:0}
+.ov-plan ol{margin:10px 0 4px;padding-left:20px;display:grid;gap:8px}
+.ov-plan li small{display:block;color:var(--muted)}
+.ov-plan .outline{display:inline-flex;gap:6px;align-items:center}
+.ov-plan svg{width:15px;height:15px}
+.ov-scroll{overflow-x:auto}
+.ov-scroll th small{display:block;font-weight:400;color:var(--muted)}
+.pc-audience{display:block;color:var(--muted);margin:2px 0 6px}

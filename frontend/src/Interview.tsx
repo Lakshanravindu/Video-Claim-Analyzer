@@ -1,13 +1,16 @@
 import {useState} from 'react'
 import {ChevronRight, Play, Sparkles} from 'lucide-react'
 import {submit,type Report,type Segment,type Session,type Profile} from './api'
+import {PRESET_ORDER,dimensionName,presetName,promptsFor,type Catalog} from './presets'
 
-export const defaultProfile:Profile={role:'',level:'Any level',kind:'general',language:'auto',reply_language:'auto',target:'0'}
+export const defaultProfile:Profile={role:'',level:'Any level',kind:'general',preset:'interview',language:'auto',reply_language:'auto',target:'0'}
 export const LANGUAGE_NAMES:Record<string,string>={auto:'Auto',en:'English',si:'සිංහල',mixed:'සිංහල + English'}
 export const time=(s:number)=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0')
 const usd=(n:number)=>'$'+n.toFixed(5)
 
-export function generate(profile:Profile,index:number){
+export function generate(profile:Profile,index:number,catalog?:Catalog){
+  const listed=promptsFor(catalog,profile)
+  if(listed?.length)return listed[index%listed.length]
   const role=profile.role.trim()||'this position'
   const si=profile.language==='si'
   const prompts=profile.kind==='behavioral'?
@@ -21,19 +24,25 @@ export function generate(profile:Profile,index:number){
   return prompts[index%prompts.length]
 }
 
-export function ProfileInputs({profile,change}:{profile:Profile;change:(p:Profile)=>void}){
+export function ProfileInputs({profile,change,catalog}:{profile:Profile;change:(p:Profile)=>void;catalog?:Catalog}){
   const options={
     level:['Any level','Entry','Mid','Senior','Lead'],kind:['general','behavioral','technical'],
     language:['auto','en','si','mixed'],reply_language:['auto','en','si'],target:['0','30','60','90','120','180','300']
   }
-  return <details className="profile"><summary>Customize interview</summary>
-    <label>Role<input placeholder="e.g. Software engineer" maxLength={120} value={profile.role} onChange={e=>change({...profile,role:e.target.value})}/></label>
-    {(['level','kind','language','reply_language','target'] as const).map(k=><label key={k}>
+  const interview=(profile.preset||'interview')==='interview'
+  const fields=(interview?['level','kind','language','reply_language','target']:['language','reply_language','target']) as ('level'|'kind'|'language'|'reply_language'|'target')[]
+  return <><label className="pc-language">Practice type
+      <select value={profile.preset} onChange={e=>change({...profile,preset:e.target.value})}>
+        {PRESET_ORDER.filter(k=>!catalog||catalog.presets[k]).map(k=><option key={k} value={k}>{presetName(catalog,k)}</option>)}</select></label>
+    {catalog&&<small className="pc-audience">Audience · {catalog.presets[profile.preset||'interview']?.audience}</small>}
+    <details className="profile"><summary>{interview?'Customize interview':'Customize practice'}</summary>
+    {interview&&<label>Role<input placeholder="e.g. Software engineer" maxLength={120} value={profile.role} onChange={e=>change({...profile,role:e.target.value})}/></label>}
+    {fields.map(k=><label key={k}>
       {({level:'Seniority',kind:'Interview type',language:'Speech language',reply_language:'Feedback language',target:'Time target'})[k]}
       <select value={profile[k]} onChange={e=>change({...profile,[k]:e.target.value})}>
         {options[k].map(v=><option key={v} value={v}>{k==='target'?(v==='0'?'No target':v+' sec'):(k==='reply_language'&&v==='auto'?'Same as speech':LANGUAGE_NAMES[v]||v)}</option>)}
       </select></label>)}
-  </details>
+  </details></>
 }
 
 interface Quote {
@@ -42,7 +51,7 @@ interface Quote {
 }
 interface Note {segment:number;quote:string;explanation:string;exercise:string}
 interface Feedback {
-  strengths:Note[];improvements:Note[];practice_plan:string;rewrite:string;follow_up:string
+  strengths:Note[];improvements:Note[];practice_plan:string[]|string;rewrite:string;follow_up:string;preset?:string
   coverage:string;missing:string;score:number|null;rated_weight:number
   points?:{point:string;coverage:string;segment:number;quote:string;explanation:string}[]
   ratings:{dimension:string;rating:number;segment:number;quote:string;reason:string}[]
@@ -59,9 +68,9 @@ export function initialWork(r:Report,limit:number):Work{
 }
 export const countWords=(rows:Edit[])=>rows.reduce((sum,r)=>sum+(r.text.trim().match(/\S+/g)?.length||0),0)
 
-export function Interview({report,session,seek,work,setWork,retry,points,busy,setBusy,maximum}:{
+export function Interview({report,session,seek,work,setWork,retry,points,busy,setBusy,maximum,catalog}:{
   report:Report;session?:Session;seek:(t:number)=>void;work:Work;setWork:(w:Work)=>void
-  retry:(question:string)=>void;points:string[];busy:boolean;setBusy:(b:boolean)=>void;maximum:number
+  retry:(question:string)=>void;points:string[];busy:boolean;setBusy:(b:boolean)=>void;maximum:number;catalog?:Catalog
 }){
   const [quote,setQuote]=useState<Quote>()
   const [error,setError]=useState('')
@@ -109,9 +118,9 @@ export function Interview({report,session,seek,work,setWork,retry,points,busy,se
       <button key={g.start_sec} onClick={()=>seek(g.start_sec)}>Replay {time(g.start_sec)} · Was this {(g.end_sec-g.start_sec).toFixed(1)}s pause useful?</button>)}
     {session&&<div className="budget">
       <h2><Sparkles/> Astra coaching</h2>
-      <p>Only the checked text, time ranges, question and interview settings go to GPT-6.3 Astra. No video or audio is sent. Remove private details first.</p>
+      <p>Only the checked text, time ranges, prompt, practice settings and the {presetName(catalog,report.profile.preset)} rubric go to GPT-6.3 Astra. No video or audio is sent. Remove private details first.</p>
       {!!points.length&&<small>Question points from Answer relevance · {points.join(' · ')}</small>}
-      <small>{report.question} · {report.profile.role||'No role'} · {report.profile.level} · {report.profile.kind} · {report.profile.language} · {report.profile.target_seconds||'No'} target seconds</small>
+      <small>{report.question} · {presetName(catalog,report.profile.preset)}{(report.profile.preset||'interview')==='interview'?` · ${report.profile.role||'No role'} · ${report.profile.level} · ${report.profile.kind}`:''} · {report.profile.language} · {report.profile.target_seconds||'No'} target seconds</small>
       <div className="costline">
         <label>Limit per attempt (US cents)<input type="number" min={1} max={maximum} disabled={busy} value={limit||''} onChange={e=>change({limit:Number(e.target.value)})}/></label>
         <span>Spent {usd(work.spent)}</span>
@@ -131,15 +140,15 @@ export function Interview({report,session,seek,work,setWork,retry,points,busy,se
     {feedback&&<div className="feedback">
       <h2>Answer coverage · {feedback.coverage}</h2><p>{feedback.missing}</p>
       <strong>{feedback.score==null?'Insufficient coverage for a score':feedback.score+' / 100'} · {feedback.rated_weight}% of rubric rated</strong>
-      <details><summary>Rubric v1.0</summary>{feedback.ratings.map(r=><p key={r.dimension}><button onClick={()=>seek(rows[r.segment].start_sec)}>{r.dimension} · {r.rating}/4</button> “{r.quote}” — {r.reason}</p>)}</details>
+      <details><summary>{presetName(catalog,report.profile.preset)} rubric v{catalog?.rubric_version||'1.0'}</summary>{feedback.ratings.map(r=><p key={r.dimension}><button onClick={()=>seek(rows[r.segment].start_sec)}>{dimensionName(catalog,r.dimension)} · {r.rating}/4</button> “{r.quote}” — {r.reason}</p>)}</details>
       {(['strengths','improvements'] as const).map(key=><div key={key}><h3>{key}</h3>{feedback[key].map((n,i)=><article key={i}>
         <button onClick={()=>seek(rows[n.segment].start_sec)}>{time(rows[n.segment].start_sec)} · “{n.quote}”</button><p>{n.explanation} {n.exercise}</p>
       </article>)}</div>)}
-      <h3>Suggested rewrite</h3><p>{feedback.rewrite}</p><h3>Practice plan</h3><p>{feedback.practice_plan}</p>
+      <h3>Suggested rewrite</h3><p>{feedback.rewrite}</p><h3>Practice plan</h3><ol>{(Array.isArray(feedback.practice_plan)?feedback.practice_plan:[feedback.practice_plan]).map((x,i)=><li key={i}>{x}</li>)}</ol>
       <button onClick={()=>retry(feedback.follow_up)}>Follow-up · {feedback.follow_up}<ChevronRight/></button>
     </div>}
     {feedback?.points&&<small>Point-by-point proposals are in Answer relevance. Accept them there to include them in the report.</small>}
-    <button className="outline" disabled={busy} onClick={()=>retry(report.question)}>Try this question again</button>
+    <button className="outline" disabled={busy} onClick={()=>retry(report.question)}>Try this prompt again</button>
     {error&&<p role="alert">{error}</p>}
   </section>
 }

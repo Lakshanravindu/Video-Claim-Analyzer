@@ -11,7 +11,7 @@ type Window=Span&{value:number|null;coverage:number;warnings?:string[]}
 type Item=Span&{text:string}
 export type Delivery={
   measurement_version:string;error?:string;quality:Quality[];changes:Change[];change_notes:Record<string,string>
-  voice:Record<string,any>;speech:Record<string,any>;face:Record<string,any>|null
+  voice:Record<string,any>;speech:Record<string,any>;face:Record<string,any>|null;body?:Record<string,any>|null
   series:{level_db?:(number|null)[];pitch_hz?:(number|null)[];step_sec?:number}
   windows:Record<string,Window[]>;skipped:string[];warnings:string[]
 }
@@ -105,7 +105,7 @@ function Tiles({rows}:{rows:[string,string,string?][]}){
 export function DeliveryPanel({delivery:d,duration,now,seek,political}:{delivery:Delivery;duration:number;now:number;seek:(t:number)=>void;political:boolean}){
   const [hidden,setHidden]=useState<Set<string>>(new Set())
   if(d.error)return <section className="review delivery"><h2>Delivery</h2><p role="alert">{d.error}</p></section>
-  const s=d.speech||{},v=d.voice||{},f=d.face
+  const s=d.speech||{},v=d.voice||{},f=d.face,b=d.body
   const events=(metric:string)=>d.changes.filter(c=>c.metric===metric)
   const step=d.series.step_sec||.5
   const repeats:Item[]=(s.repetitions||[]).filter((r:Item)=>!hidden.has(r.text+r.start_sec))
@@ -115,6 +115,8 @@ export function DeliveryPanel({delivery:d,duration,now,seek,political}:{delivery
     ['Speech level','dBFS',binned(d.series.level_db,step),'level_db',1],
     ['Camera-facing time (approximate)','%',centers(d.windows.camera_facing).map(p=>({...p,v:p.v==null?null:p.v*100})),'camera_facing',0],
     ['Head turn (yaw)','°',centers(d.windows.head_yaw),'head_yaw',0],
+    ['Hand gestures (while visible)','/min',centers(d.windows.gesture_rate),'gesture_rate',0],
+    ['Shoulder movement','widths/s',centers(d.windows.shoulder_movement),'shoulder_movement',2],
   ]
   return <section className="review delivery">
     <h2>Delivery{political?' · separate from claim checks':''}</h2>
@@ -171,8 +173,24 @@ export function DeliveryPanel({delivery:d,duration,now,seek,political}:{delivery
       ['Mouth movement',f.mouth_variation==null?'Unavailable':num(f.mouth_variation,2),'Includes articulation'],
       ['Smile-like movement',pct(f.smile_like_fraction),'Share of frames'],
       ['Lip press',pct(f.lip_press_fraction),'Share of frames'],
-    ]}/>{f.notes?.map((n:string)=><small key={n}>{n}</small>)}</>:
+      ['Nod-like movements',f.nods==null?'Unavailable':String(f.nods),f.nods_per_min==null?'Too little face time for a rate':num(f.nods_per_min)+' per minute'],
+    ]}/>{!!f.nod_spans?.length&&<div className="dl-spans">{f.nod_spans.slice(0,12).map((x:Span,i:number)=><button key={i} onClick={()=>seek(x.start_sec)}><Play/>Nod-like · {span(x)}</button>)}</div>}{f.notes?.map((n:string)=><small key={n}>{n}</small>)}</>:
       <p>{d.quality.find(q=>q.id==='face')?.note||'Visual measurements were skipped.'}</p>}
+
+    <h3>Upper body and gestures</h3>
+    {b?<><Tiles rows={[
+      ['Shoulders visible',pct(b.upper_body_visible_fraction),`${b.valid} of ${b.sampled} frames at ${b.sample_fps} fps`],
+      ['Hands visible',pct(b.hands_visible_fraction),'Share of frames with shoulders'],
+      ['Hand gestures',String(b.gestures),b.gestures_per_min==null?'Too little hand time for a rate':num(b.gestures_per_min)+' per minute while visible'],
+      ['Repetitive hand movement',String(b.repetitive_spans.length),'Intervals with a regular rhythm'],
+      ['Posture shifts',String(b.posture_shifts),'Sideways or forward moves of the shoulders'],
+      ['Shoulder movement',b.shoulder_movement_sw_s==null?'Unavailable':num(b.shoulder_movement_sw_s,2)+' widths/s','Median'],
+      ['Shoulder tilt',b.shoulder_tilt_median==null?'Unavailable':num(b.shoulder_tilt_median,0)+'°','Median, relative to the camera'],
+    ]}/>
+      {[['Gesture',b.gesture_spans],['Repetitive',b.repetitive_spans],['Posture shift',b.posture_spans]].map(([label,items])=>!!(items as Span[]).length&&
+        <div key={label as string} className="dl-spans">{(items as Span[]).slice(0,12).map((x,i)=><button key={i} onClick={()=>seek(x.start_sec)}><Play/>{label as string} · {span(x)}</button>)}</div>)}
+      {b.notes?.map((n:string)=><small key={n}>{n}</small>)}</>:
+      <p>{d.skipped.find(x=>x.startsWith('Upper-body'))||'Upper-body measurements were skipped.'}</p>}
 
     <h3>Change markers</h3>
     {d.changes.length?<ul className="dl-changes">{d.changes.map((c,i)=><li key={i}><button onClick={()=>seek(c.start_sec)}><Play/>{span(c)}</button>

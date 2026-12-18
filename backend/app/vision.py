@@ -1,7 +1,8 @@
-"""Frame quality and optional face measurements. Landmarks stay transient and are never returned.
+"""Frame quality and optional face and upper-body measurements. Landmarks stay transient.
 
-Face measurements need MediaPipe and a local Face Landmarker model (run backend/setup_vision.py).
-Without them, visual quality checks still run and face metrics are reported as unavailable.
+Face and pose measurements need MediaPipe and local Face Landmarker and Pose Landmarker models
+(run backend/setup_vision.py). Without them, visual quality checks still run and the missing
+measurements are reported as unavailable. Only a few numbers per frame leave this module.
 """
 import math
 from importlib.util import find_spec
@@ -11,6 +12,9 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = ROOT / ".cache" / "vision" / "face_landmarker.task"
+POSE_MODEL = ROOT / ".cache" / "vision" / "pose_landmarker_lite.task"
+SHOULDERS, WRISTS = (11, 12), (15, 16)
+SEEN = 0.5   # minimum landmark visibility and presence
 LOOK = ("eyeLookOutLeft", "eyeLookOutRight", "eyeLookInLeft", "eyeLookInRight",
         "eyeLookUpLeft", "eyeLookUpRight", "eyeLookDownLeft", "eyeLookDownRight")
 KEEP = {"browInnerUp", "browOuterUpLeft", "browOuterUpRight", "browDownLeft", "browDownRight",
@@ -20,6 +24,10 @@ KEEP = {"browInnerUp", "browOuterUpLeft", "browOuterUpRight", "browDownLeft", "b
 
 def available():
     return find_spec("mediapipe") is not None and MODEL.is_file()
+
+
+def pose_available():
+    return find_spec("mediapipe") is not None and POSE_MODEL.is_file()
 
 
 def luma(rgb):
@@ -105,3 +113,56 @@ def camera_facing(row):
         return None
     look = max((row["shapes"].get(k, 0.0) for k in LOOK), default=0.0)
     return abs(row["yaw"]) <= 15 and abs(row["pitch"]) <= 15 and look < 0.45
+
+
+class Poses:
+    """Context manager around MediaPipe Pose Landmarker (lite) in video mode."""
+
+    def __enter__(self):
+        import mediapipe as mp
+        from mediapipe.tasks.python import BaseOptions, vision
+        self.mp = mp
+        options = vision.PoseLandmarkerOptions(
+            base_options=BaseOptions(model_asset_path=str(POSE_MODEL)),
+            running_mode=vision.RunningMode.VIDEO, num_poses=2,
+            min_pose_detection_confidence=0.5, min_pose_presence_confidence=0.5, min_tracking_confidence=0.5)
+        self.landmarker = vision.PoseLandmarker.create_from_options(options)
+        return self
+
+    def __exit__(self, *exc):
+        self.landmarker.close()
+
+    def __call__(self, rgb, seconds):
+        image = self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
+        found = self.landmarker.detect_for_video(image, int(seconds * 1000))
+        return describe_pose(found)
+
+
+def seen(point):
+    inside = 0.0 <= point.x <= 1.0 and 0.0 <= point.y <= 1.0
+    return inside and (getattr(point, "visibility", 1.0) or 0) >= SEEN and (getattr(point, "presence", 1.0) or 0) >= SEEN
+
+
+def describe_pose(found):
+    """Shoulder position, tilt and wrist positions relative to the shoulders. Landmarks are discarded."""
+    people = len(found.pose_landmarks or [])
+    if people != 1:
+        return dict(people=people)
+    points = found.pose_landmarks[0]
+    left, right = points[SHOULDERS[0]], points[SHOULDERS[1]]
+    if not (seen(left) and seen(right)):
+        return dict(people=1, shoulders=False)
+    width = math.hypot(left.x - right.x, left.y - right.y)
+    if width < 0.03:
+        return dict(people=1, shoulders=False)
+    mid = ((left.x + right.x) / 2, (left.y + right.y) / 2)
+    tilt = math.degrees(math.atan2(left.y - right.y, left.x - right.x))
+    tilt = (tilt + 180) % 360 - 180
+    if abs(tilt) > 90:
+        tilt = tilt - math.copysign(180, tilt)
+    wrists = {}
+    for name, index in zip(("left", "right"), WRISTS):
+        w = points[index]
+        if seen(w):
+            wrists[name] = ((w.x - mid[0]) / width, (w.y - mid[1]) / width)
+    return dict(people=1, shoulders=True, mid=mid, width=width, tilt=tilt, wrists=wrists)

@@ -9,7 +9,7 @@ import numpy as np
 
 from . import audio, changes, media, speech, vision
 
-VERSION = "0.6"
+VERSION = "0.7"
 FPS = 5.0
 
 
@@ -73,6 +73,7 @@ def summarize_faces(rows):
     moves = [abs(b["face"]["yaw"] - a["face"]["yaw"]) * FPS for a, b in zip(valid, valid[1:])
              if "yaw" in a["face"] and "yaw" in b["face"] and b["t"] - a["t"] <= 1.5 / FPS]
     enough = len(valid) >= 10
+    nod_spans = nods(rows)
     iqr = lambda v: round(float(np.percentile(v, 90) - np.percentile(v, 10)), 3) if len(v) >= 10 else None
     return dict(
         sampled=total, valid=len(valid), sample_fps=FPS,
@@ -86,12 +87,154 @@ def summarize_faces(rows):
         brow_variation=iqr(brow), mouth_variation=iqr(jaw),
         smile_like_fraction=round(sum(s > 0.5 for s in smile) / len(smile), 3) if enough else None,
         lip_press_fraction=round(sum(p > 0.5 for p in press) / len(press), 3) if enough else None,
+        nods=len(nod_spans), nods_per_min=round(len(nod_spans) / (len(valid) / FPS / 60), 1) if len(valid) >= 150 else None,
+        nod_spans=nod_spans[:60],
         notes=["Camera-facing time is approximate, especially with notes, teleprompters or side cameras.",
                "Mouth movement includes articulation while speaking.",
                "Angles are relative to the camera and come from a face model, not a calibrated sensor."])
 
 
-def visual_quality(rows, faces_on):
+GESTURE_SPEED = 1.2      # shoulder widths per second; provisional
+NOD_DEGREES, NOD_RETURN = 8.0, 3.0
+
+
+def runs(rows, key):
+    """Split rows into runs of consecutive samples where key(row) holds and no frame is skipped."""
+    out, current = [], []
+    for r in rows:
+        if key(r) and current and r["t"] - current[-1]["t"] <= 1.5 / FPS:
+            current.append(r)
+        else:
+            if len(current) > 1:
+                out.append(current)
+            current = [r] if key(r) else []
+    if len(current) > 1:
+        out.append(current)
+    return out
+
+
+def merge(items, gap=0.6):
+    out = []
+    for a, b in sorted(items):
+        if out and a - out[-1][1] <= gap:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return [dict(start_sec=round(a, 2), end_sec=round(b, 2)) for a, b in out]
+
+
+def wrist_motion(rows):
+    """Per-sample fastest wrist speed relative to the shoulders, in shoulder widths per second."""
+    motion = []
+    for run in runs(rows, lambda r: r["pose"].get("shoulders")):
+        for a, b in zip(run, run[1:]):
+            dt = b["t"] - a["t"]
+            speeds = [np.hypot(b["pose"]["wrists"][k][0] - a["pose"]["wrists"][k][0],
+                               b["pose"]["wrists"][k][1] - a["pose"]["wrists"][k][1]) / dt
+                      for k in a["pose"]["wrists"] if k in b["pose"]["wrists"]]
+            if speeds:
+                motion.append((b["t"], max(speeds)))
+    return motion
+
+
+def gestures(rows):
+    """Hand movements lasting at least 0.4 s while a wrist is visible. Descriptive only."""
+    motion = wrist_motion(rows)
+    # A centered three-sample mean (0.6 s) keeps one slow sample from splitting a movement.
+    smooth = [(t, np.mean([s2 for t2, s2 in motion[max(0, i - 1):i + 2] if abs(t2 - t) <= 1.5 / FPS]))
+              for i, (t, _) in enumerate(motion)]
+    moving = [(t, s > GESTURE_SPEED) for t, s in smooth]
+    events, start, last, count = [], None, None, 0
+    for t, flag in moving + [(float("inf"), False)]:
+        if flag and start is not None and t - last <= 1.5 / FPS:
+            last, count = t, count + 1
+            continue
+        if start is not None and count >= 2:
+            events.append((start - 1 / FPS, last))
+        start, last, count = (t, t, 1) if flag else (None, None, 0)
+    return merge(events)
+
+
+def repetitive(rows):
+    """Windows where a wrist moves up and down with a regular rhythm (0.4-2 s period, 3+ cycles)."""
+    found = []
+    for side in ("left", "right"):
+        for run in runs(rows, lambda r, s=side: r["pose"].get("shoulders") and s in r["pose"]["wrists"]):
+            y = np.array([r["pose"]["wrists"][side][1] for r in run])
+            for i in range(0, len(y) - 29, 10):
+                part = y[i:i + 30] - y[i:i + 30].mean()
+                if np.percentile(part, 90) - np.percentile(part, 10) < 0.15 or not part.any():
+                    continue
+                denom = float((part ** 2).sum())
+                best = max(range(2, 11), key=lambda lag: float((part[:-lag] * part[lag:]).sum()))
+                if float((part[:-best] * part[best:]).sum()) / denom >= 0.6 and 30 / best >= 3:
+                    found.append((run[i]["t"], run[i + 29]["t"]))
+    return merge(found)
+
+
+def nods(rows):
+    """Nod-like head movements: pitch moves 8+ degrees and returns within 3 degrees inside 1.2 s."""
+    spans_out = []
+    for run in runs(rows, lambda r: r["face"].get("faces") == 1 and "pitch" in r["face"]):
+        p = [r["face"]["pitch"] for r in run]
+        i = 0
+        while i < len(p) - 2:
+            end = min(len(p), i + 7)
+            peak = max(range(i + 1, end), key=lambda j: abs(p[j] - p[i]))
+            back = next((k for k in range(peak + 1, end) if abs(p[k] - p[i]) <= NOD_RETURN), None)
+            if abs(p[peak] - p[i]) >= NOD_DEGREES and back is not None:
+                start = max(j for j in range(i, peak) if abs(p[j] - p[i]) <= 1.0)   # last still sample
+                spans_out.append((run[start]["t"], run[back]["t"]))
+                i = back
+            else:
+                i += 1
+    return merge(spans_out, gap=0)
+
+
+def summarize_body(rows):
+    total = len(rows)
+    if not total:
+        return None
+    valid = [r for r in rows if r["pose"].get("shoulders")]
+    hands = [r for r in valid if r["pose"]["wrists"]]
+    events = gestures(rows)
+    hands_minutes = len(hands) / FPS / 60
+    moves, tilts = [], [r["pose"]["tilt"] for r in valid]
+    for run in runs(rows, lambda r: r["pose"].get("shoulders")):
+        for a, b in zip(run, run[1:]):
+            w = (a["pose"]["width"] + b["pose"]["width"]) / 2
+            moves.append(np.hypot(b["pose"]["mid"][0] - a["pose"]["mid"][0], b["pose"]["mid"][1] - a["pose"]["mid"][1])
+                         / w / (b["t"] - a["t"]))
+    # A posture shift: the 2 s before and the 2 s after a point differ by over 0.3 shoulder widths.
+    found = []
+    for i in range(10, len(valid) - 9, 5):
+        before, after = valid[i - 10:i], valid[i:i + 10]
+        if after[-1]["t"] - before[0]["t"] > 5:
+            continue
+        def center(part):
+            return (np.median([r["pose"]["mid"][0] for r in part]), np.median([r["pose"]["mid"][1] for r in part]),
+                    np.median([r["pose"]["width"] for r in part]))
+        (x0, y0, w0), (x1, y1, w1) = center(before), center(after)
+        if np.hypot(x1 - x0, y1 - y0) / ((w0 + w1) / 2) > 0.3:
+            found.append((before[0]["t"], after[-1]["t"]))
+    shifts = merge(found, gap=0)
+    enough = len(valid) >= 10
+    return dict(
+        sampled=total, valid=len(valid), sample_fps=FPS,
+        upper_body_visible_fraction=round(len(valid) / total, 3),
+        multiple_people_fraction=round(sum(r["pose"].get("people", 0) > 1 for r in rows) / total, 3),
+        hands_visible_fraction=round(len(hands) / len(valid), 3) if enough else None,
+        gestures=len(events), gestures_per_min=round(len(events) / hands_minutes, 1) if hands_minutes >= 1 / 3 else None,
+        gesture_spans=events[:80], repetitive_spans=repetitive(rows)[:40],
+        shoulder_movement_sw_s=round(float(np.median(moves)), 3) if len(moves) >= 10 else None,
+        shoulder_tilt_median=round(float(np.median(tilts)), 1) if enough else None,
+        posture_shifts=len(shifts), posture_spans=shifts[:40],
+        notes=["Gestures are counted only while a wrist is visible. Hands outside the frame are not counted.",
+               "Counts describe movement. They do not show meaning, confidence, emotion or honesty and are never scored.",
+               "Speed thresholds are provisional and not yet calibrated on annotated clips."])
+
+
+def visual_quality(rows, faces_on, pose_on=False):
     if not rows:
         return [check("picture", "Picture", "unavailable", note="No frames could be decoded.")]
     n = len(rows)
@@ -124,6 +267,12 @@ def visual_quality(rows, faces_on):
     out.append(check("cuts", "Suspected edits or camera changes", "warning" if cuts else "ok",
                      "Comparisons are split at these points." if cuts else "", len(cuts), "cuts",
                      items=[dict(start_sec=t, end_sec=round(t + 1 / FPS, 2)) for t in cuts]))
+    if pose_on:
+        upper = sum(bool(r["pose"].get("shoulders")) for r in rows) / n
+        out.append(check("upper_body", "Upper-body framing", "warning" if upper < 0.5 else "ok",
+                         "Sit back so your shoulders are in frame. Gestures are measured only while visible."
+                         if upper < 0.5 else "", round(upper * 100, 1), "% of frames with both shoulders",
+                         items=spans([(r["t"], not r["pose"].get("shoulders")) for r in rows])))
     if not faces_on:
         out.append(check("face", "Face visibility", "unavailable",
                          note="Face measurements need MediaPipe and the local model. Run backend/setup_vision.py."))
@@ -147,8 +296,11 @@ def visual_quality(rows, faces_on):
     return out
 
 
-def window_features(duration, words, pauses, a, frames):
+def window_features(duration, words, pauses, a, frames, body=None):
     rows = {k: [] for k in ("pace_wpm", "pauses", "pitch_hz", "level_db")}
+    if body is not None:
+        rows.update({"gesture_rate": [], "shoulder_movement": []})
+        events = body["events"]
     if frames and frames[0]["face"].get("faces") is not None:
         rows.update({k: [] for k in ("face_visible", "camera_facing", "head_yaw", "brow_movement")})
     first = words[0]["start_sec"] if words else None
@@ -191,12 +343,22 @@ def window_features(duration, words, pauses, a, frames):
             brow = [f["face"]["shapes"].get("browInnerUp", 0.0) for f in valid]
             rows["brow_movement"].append({**base, "value": round(statistics.median(brow), 3) if len(brow) >= 5 else None,
                                           "coverage": vcover})
+        if body is not None:
+            inside = [f for f in body["frames"] if start <= f["t"] < end]
+            hands = sum(bool(f["pose"].get("shoulders") and f["pose"]["wrists"]) for f in inside) / FPS
+            count = sum(start <= e["start_sec"] < end for e in events)
+            rows["gesture_rate"].append({**base, "value": round(count / hands * 60, 1) if hands >= 5 else None,
+                                         "coverage": round(min(1.0, hands / (end - start)), 2),
+                                         "warnings": ["Counted only while hands are visible."]})
+            pairs = [m for t, m in body["shoulders"] if start <= t < end]
+            rows["shoulder_movement"].append({**base, "value": round(float(np.median(pairs)), 3) if len(pairs) >= 10 else None,
+                                              "coverage": round(min(1.0, len(pairs) / ((end - start) * FPS)), 2)})
     return {k: v for k, v in rows.items() if v}
 
 
 def measure(path, stats, segments, cancel, visual=True, language="auto", progress=lambda s: None):
     duration = stats["duration_sec"]
-    out = dict(measurement_version=VERSION, quality=[], voice={}, speech={}, face=None,
+    out = dict(measurement_version=VERSION, quality=[], voice={}, speech={}, face=None, body=None,
                changes=[], change_notes={}, series={}, windows={}, skipped=[], warnings=[])
     progress("Measuring voice and pauses…")
     try:
@@ -213,20 +375,24 @@ def measure(path, stats, segments, cancel, visual=True, language="auto", progres
     elif out["speech"].get("fillers_incomplete"):
         out["warnings"].append("Filler counts may be incomplete. The recognizer can omit disfluencies such as “um”.")
     frames = []
-    faces_on = False
+    faces_on = pose_on = False
     if visual:
         progress("Checking picture and face…")
-        faces_on = vision.available()
+        faces_on, pose_on = vision.available(), vision.pose_available()
         size = media.analysis_size(stats.get("width", 320), stats.get("height", 180))
         previous = None
         tracker = vision.Faces() if faces_on else None
+        poser = vision.Poses() if pose_on else None
         try:
             if tracker:
                 tracker.__enter__()
+            if poser:
+                poser.__enter__()
             for t, rgb in media.frames(path, cancel, size, FPS, duration):
                 q, previous = vision.frame_quality(rgb, previous)
                 face = tracker(rgb, t) if tracker else {}
-                frames.append(dict(t=t, q=q, face=face))
+                pose = poser(rgb, t) if poser else {}
+                frames.append(dict(t=t, q=q, face=face, pose=pose))
         except InterruptedError:
             raise
         except Exception:
@@ -234,7 +400,13 @@ def measure(path, stats, segments, cancel, visual=True, language="auto", progres
         finally:
             if tracker:
                 tracker.__exit__(None, None, None)
-        out["quality"].extend(visual_quality(frames, faces_on))
+            if poser:
+                poser.__exit__(None, None, None)
+        out["quality"].extend(visual_quality(frames, faces_on, pose_on))
+        if pose_on:
+            out["body"] = summarize_body(frames)
+        else:
+            out["skipped"].append("Upper-body and gesture measurements: MediaPipe Pose Landmarker is not installed.")
         if faces_on:
             out["face"] = summarize_faces(frames)
         else:
@@ -251,7 +423,16 @@ def measure(path, stats, segments, cancel, visual=True, language="auto", progres
         out["voice"] = dict(available=False, reason=a.get("reason", ""))
     cuts = [f["t"] for f in frames if f["q"]["cut"]]
     pauses = (out["speech"].get("pauses") or {}).get("items", [])
-    features = window_features(duration, words, pauses, a, frames if faces_on else [])
+    body = None
+    if pose_on and out.get("body"):
+        shoulder = []
+        for run in runs(frames, lambda r: r["pose"].get("shoulders")):
+            for x, y in zip(run, run[1:]):
+                w = (x["pose"]["width"] + y["pose"]["width"]) / 2
+                shoulder.append((y["t"], float(np.hypot(y["pose"]["mid"][0] - x["pose"]["mid"][0],
+                                                        y["pose"]["mid"][1] - x["pose"]["mid"][1]) / w / (y["t"] - x["t"]))))
+        body = dict(frames=frames, events=out["body"]["gesture_spans"], shoulders=shoulder)
+    features = window_features(duration, words, pauses, a, frames if faces_on else [], body)
     out["windows"] = features
     out["changes"], out["change_notes"] = changes.timeline(features, cuts, duration)
     if duration < changes.WINDOW * 1 + changes.STRIDE * (changes.MIN_WINDOWS - 1):

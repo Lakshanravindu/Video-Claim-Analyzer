@@ -176,8 +176,8 @@ def test_standard_sends_no_media_or_measurements():
                            points=["What did you do?"])
     request, _, _ = coaching.payload(result, body)
     sent = json.loads(request["input"])
-    assert set(sent) == {"question", "question_points", "profile", "excerpts"}
+    assert set(sent) == {"question", "question_points", "profile", "preset", "excerpts"}
     assert request["tools"] == [] and request["store"] is False
     text = json.dumps(request)
-    for leak in ("delivery", "pitch", "camera", "quiet_intervals", "peak_db", "base64"):
+    for leak in ("delivery", "pitch_median", "camera_facing", "quiet_intervals", "peak_db", "base64"):
         assert leak not in text

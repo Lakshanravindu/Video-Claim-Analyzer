@@ -2,6 +2,7 @@ import type * as T from './generated-types'
 import {SCHEMA_VERSION} from './generated-types'
 import {post,type Report as Raw} from './api'
 import type {Work} from './Interview'
+import type {PlanStep} from './presets'
 
 export type Turn={index:number;text:string;role:string;start_sec:number;end_sec:number}
 export type PoliticalState={
@@ -13,10 +14,10 @@ export type PoliticalState={
 export type Coverage=T.AnswerPoint['coverage']
 export type PointState={key:string;question:string;span?:T.Span;point:string;coverage:Coverage;evidence:number[];explanation:string;source:'manual'|'astra'}
 export type Response={index:number;text:string;start_sec:number;end_sec:number}
-export type Attempt={question:string;language:string;duration:number;wpm:number|null;fillers:number|null;pauses:number|null;camera:number|null;score:number|null;rubric:string|null;measurement:string;warnings:number}
+export type Attempt={question:string;language:string;duration:number;wpm:number|null;fillers:number|null;pauses:number|null;camera:number|null;
+  score:number|null;rubric:string|null;measurement:string;warnings:number;preset:string|null;generated:string;ratings:Record<string,number|null>;label?:string}
 
 const WEIGHTS:Record<string,number>={relevance:25,clarity:15,conciseness:15,grammar:10,vocabulary:10,tone:10,pace:10,fillers:5}
-const STAR=['Situation','Task','Action','Result']
 const span=(s:{start_sec:number;end_sec:number}):T.Span=>({start_sec:s.start_sec,end_sec:s.end_sec})
 
 export const METHODOLOGY=[
@@ -29,6 +30,7 @@ export const LIMITATIONS=[
   'Delivery signals have many explanations. They do not indicate stress, fear, honesty or confidence.',
   'Change thresholds are provisional and not yet calibrated on annotated clips.',
   'Camera-facing time is approximate. Blink counts are disabled until validated.',
+  'Gesture, posture and nod counts describe movement only. They are never scored and do not show meaning or emotion.',
   'Filler counts may be incomplete because the recognizer can omit disfluencies.',
   'A self-report records the speaker\'s own account and does not establish a present internal state.',
   'Private notes, raw media, landmarks and access tokens are excluded from this report.']
@@ -49,7 +51,8 @@ function measure(metric:string,value:number|null|undefined,unit:string,duration:
 }
 
 export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;star:string[];political?:PoliticalState
-  points:PointState[];responses:Response[];quotes:T.SpeakerQuote[];includeTranscript:boolean}):T.Report{
+  points:PointState[];responses:Response[];quotes:T.SpeakerQuote[];includeTranscript:boolean
+  checklist?:string[];plan?:PlanStep[]}):T.Report{
   const {raw}=o
   const d=raw.delivery||undefined
   const duration=raw.duration_sec
@@ -66,7 +69,7 @@ export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;st
     ...(q.spans[0]?span(q.spans[0]):{start_sec:0,end_sec:duration}),metric:'quality.'+q.id,
     value:q.value??null,unit:q.unit,baseline:null,coverage:q.status==='unavailable'||q.status==='unknown'?0:1,
     warnings:[q.status,q.advice,q.note].filter(Boolean)}))
-  const s=d?.speech||{},v=d?.voice||{},f=d?.face
+  const s=d?.speech||{},v=d?.voice||{},f=d?.face,b=d?.body
   const metrics:T.Measure[]=d?[
     measure('pace_wpm',s.wpm,'words/min',duration,['Elapsed time including pauses']),
     measure('active_pace_wpm',s.active_wpm,'words/min',duration),
@@ -80,6 +83,10 @@ export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;st
     measure('face_visible',f?.visible_fraction,'fraction',duration),
     measure('camera_facing',f?.camera_facing_fraction,'fraction',duration,['Approximate'],f?.visible_fraction??0),
     measure('head_yaw_median',f?.yaw_median,'degrees',duration,['Approximate'],f?.visible_fraction??0),
+    ...(f?[measure('nod_like_movements',f.nods,'count',duration,['Descriptive only'],f.visible_fraction??0)]:[]),
+    ...(b?[measure('upper_body_visible',b.upper_body_visible_fraction,'fraction',duration),
+      measure('gestures_per_min',b.gestures_per_min,'per minute while hands visible',duration,['Descriptive only','Provisional threshold'],b.hands_visible_fraction??0),
+      measure('posture_shifts',b.posture_shifts,'count',duration,['Descriptive only'],b.upper_body_visible_fraction??0)]:[]),
   ]:[]
   const changes:T.Measure[]=(d?.changes||[]).map(c=>({...span(c),metric:c.metric,value:c.value,unit:c.unit,
     baseline:c.baseline,coverage:c.coverage,warnings:[`${c.direction} than the clip median`,...c.warnings]}))
@@ -96,13 +103,17 @@ export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;st
     const at=(i:number)=>rows[i]?span(rows[i]):{start_sec:0,end_sec:duration}
     const note=(n:{segment:number;quote:string;explanation:string;exercise:string})=>({...at(n.segment),
       observation:'“'+n.quote+'”',impact:n.explanation,alternative:'',exercise:n.exercise})
-    return {...common,mode:'practice',question:o.question,
-      star_checklist:STAR.filter(x=>o.star.some(s=>s.startsWith(x))),
-      coaching:fb?{question:o.question,preset:'interview-'+raw.profile.kind,rubric_version:'1.0',
-        ratings:Object.entries(WEIGHTS).map(([dimension,weight])=>{const r=fb.ratings.find(x=>x.dimension===dimension)
+    const preset=raw.profile.preset||'interview'
+    const weights=(fb as {weights?:Record<string,number>}|undefined)?.weights||WEIGHTS
+    const astraPlan=fb?(Array.isArray(fb.practice_plan)?fb.practice_plan:[fb.practice_plan]).filter(Boolean):[]
+    return {...common,mode:'practice',question:o.question,preset,
+      star_checklist:(o.checklist||[]).filter(x=>o.star.includes(x)).slice(0,12),
+      practice_plan:[...(o.plan||[]),...astraPlan.map(x=>({focus:'Coach suggestion',exercise:x,reason:'From Astra coaching on the selected excerpts.',source:'astra' as const}))].slice(0,8),
+      coaching:fb?{question:o.question,preset:preset==='interview'?'interview-'+raw.profile.kind:preset,rubric_version:'1.0',
+        ratings:Object.entries(weights).map(([dimension,weight])=>{const r=fb.ratings.find(x=>x.dimension===dimension)
           return {dimension,weight,rating:r?r.rating:null,reason:r?r.reason:'Unrated · no evidence',examples:r?[at(r.segment)]:[]}}),
         score:fb.score,rated_weight:fb.rated_weight,strengths:fb.strengths.map(note),improvements:fb.improvements.map(note),
-        rewrite:fb.rewrite,plan:fb.practice_plan?[fb.practice_plan]:[],follow_up:fb.follow_up}:null}
+        rewrite:fb.rewrite,plan:astraPlan,follow_up:fb.follow_up}:null}
   }
   const p=o.political
   const claims:T.Claim[]=(p?.claims||[]).map(c=>({id:c.id,occurrences:c.occurrences.filter(Boolean),quote:c.quote,
@@ -134,6 +145,8 @@ export function attempt(r:T.Report):Attempt{
   const coaching=r.mode==='practice'?r.coaching:null
   return {question:r.mode==='practice'?r.question:'',language:r.languages[0]||'auto',duration:r.duration_sec,
     wpm:m('pace_wpm'),fillers:m('fillers_per_min'),pauses:m('pauses'),camera:m('camera_facing'),
-    score:coaching?.score??null,rubric:coaching?.rubric_version??null,measurement:r.measurement_version,
-    warnings:r.quality.filter(q=>q.warnings[0]==='warning').length}
+    score:coaching?.score??null,rubric:coaching?coaching.preset.replace(/^interview-.*/,'interview')+' v'+coaching.rubric_version:null,
+    measurement:r.measurement_version,warnings:r.quality.filter(q=>q.warnings[0]==='warning').length,
+    preset:r.mode==='practice'?(r.preset||coaching?.preset?.replace(/^interview-.*/,'interview')||'interview'):null,generated:r.generated_at,
+    ratings:Object.fromEntries((coaching?.ratings||[]).map(x=>[x.dimension,x.rating]))}
 }

@@ -1,7 +1,9 @@
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {AudioLines,ArrowRight,Check,CircleHelp,CloudUpload,Download,FileVideo,Landmark,LockKeyhole,Mic,Monitor,RotateCcw,ShieldCheck,Video,X,LoaderCircle,Shuffle,ScanLine,Circle,CircleCheck} from 'lucide-react'
-import {analyze,release,type Report,type Session} from './api'
+import {AudioLines,ArrowRight,Check,CircleHelp,CloudUpload,Download,FileText,FileVideo,Landmark,LockKeyhole,Mic,Monitor,RotateCcw,ShieldCheck,Video,X,LoaderCircle,Shuffle,ScanLine,Circle,CircleCheck} from 'lucide-react'
+import {analyze,post,release,type Report,type Session} from './api'
+import {checklistFor,loadCatalog,presetName,type Catalog,type PlanStep} from './presets'
+import {printReport} from './pdf'
 import {Interview,defaultProfile,ProfileInputs,generate,initialWork,LANGUAGE_NAMES,type Work} from './Interview'
 import {LanguageCheck} from './Language'
 import {Recorder} from './Recorder'
@@ -64,10 +66,14 @@ function Studio(){
   const help=useRef<HTMLDialogElement>(null)
   const controller=useRef<AbortController|null>(null)
   const [online,setOnline]=useState(false)
+  const [catalog,setCatalog]=useState<Catalog>()
+  const [plan,setPlan]=useState<PlanStep[]>([])
+  const [planNote,setPlanNote]=useState('')
+  useEffect(()=>{if(online&&!catalog)loadCatalog().then(setCatalog).catch(()=>{})},[online,catalog])
 
   useEffect(()=>{
     const probe=()=>fetch('/api/health').then(r=>r.json()).then(r=>{
-      setOnline(r.status==='ok'&&r.phase===6);setMaximum(r.max_cents||30);setHasVision(!!r.vision)
+      setOnline(r.status==='ok'&&r.phase===7);setMaximum(r.max_cents||30);setHasVision(!!r.vision)
       setOfflineSpeech(r.speech);setHasKey(r.astra)
     }).catch(()=>setOnline(false))
     probe()
@@ -83,7 +89,7 @@ function Studio(){
 
   function choose(next?:File){
     setSession(undefined);setWork(undefined)
-    setNotes({});setPolitical(undefined);setPoints([]);setQuotes([]);setTab('overview');setDirty(false);setExportNote('')
+    setNotes({});setPlan([]);setPlanNote('');setPolitical(undefined);setPoints([]);setQuotes([]);setTab('overview');setDirty(false);setExportNote('')
     setError('');setReady(false);setChecked(false);setReport(undefined);setFile(undefined)
     if(!next)return
     if(!/\.(mp4|mov|webm)$/i.test(next.name))return setError('Choose an MP4, MOV or WebM video.')
@@ -106,7 +112,7 @@ function Studio(){
       if(!c.signal.aborted)setError(e instanceof Error?e.message:'Analysis failed.')
     }finally{setBusy('');controller.current=null}
   }
-  useEffect(()=>{if(report)setDirty(true)},[report,work,political,notes,points,quotes])
+  useEffect(()=>{if(report)setDirty(true)},[report,work,political,notes,points,quotes,plan])
   useEffect(()=>{
     if(!report||!dirty)return
     const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''}
@@ -120,7 +126,29 @@ function Studio(){
     (political?.confirmed?political.turns.filter(t=>t.role==='question'&&t.text.trim()).map(t=>({key:'t'+t.index,text:t.text,span:{start_sec:t.start_sec,end_sec:t.end_sec}})):[])
   const proposals:Proposal[]=practice?(work?.receipt?.feedback?.points||[]).map(p=>({key:'q',point:p.point,coverage:p.coverage,evidence:p.segment>=0?[p.segment]:[],explanation:p.explanation})):
     (political?.answers||[]).map(a=>({key:'t'+a.question,point:political!.turns[a.question]?.text||'',coverage:a.coverage,evidence:[a.response],explanation:a.explanation}))
-  const built=()=>report&&buildReport({raw:report,mode,question,work,star:notes.steps||[],political,points,responses,quotes,includeTranscript:withTranscript})
+  const items=checklistFor(catalog,report?.profile.preset||profile.preset,report?.profile.kind||profile.kind)
+  const reviewTitle=(report?.profile.preset||profile.preset)==='interview'&&(report?.profile.kind||profile.kind)==='behavioral'?'STAR self-review':
+    presetName(catalog,report?.profile.preset||profile.preset)+' self-review'
+  const built=()=>report&&buildReport({raw:report,mode,question,work,star:notes.steps||[],political,points,responses,quotes,
+    includeTranscript:withTranscript,checklist:items.map(([label])=>label),plan})
+  async function makePlan(){
+    if(!report)return
+    const s=report.delivery?.speech||{}
+    setPlanNote('')
+    try{
+      const r=await post('/api/practice/plan',{preset:report.profile.preset||'interview',kind:report.profile.kind,
+        language:s.language||report.profile.language,checklist_reviewed:!!notes.steps?.length,checklist_met:notes.steps||[],
+        points:points.filter(p=>p.point.trim()).map(p=>({point:p.point.slice(0,300),coverage:p.coverage})),
+        duration_sec:report.duration_sec,target_seconds:report.profile.target_seconds,speech_available:!!s.available,
+        wpm:s.wpm??null,fillers_per_min:s.fillers_per_min??null,longest_pause_sec:s.pauses?.longest_sec??null,repetitions:(s.repetitions||[]).length})
+      setPlan(r.steps);setPlanNote(r.note+(r.omitted?` ${r.omitted} more suggestion${r.omitted>1?'s':''} left out to keep the plan short.`:''))
+    }catch(e){setPlanNote(e instanceof Error?e.message:String(e))}
+  }
+  async function pdf(){
+    setExportNote('')
+    try{printReport(await validate(built()),{presetName:practice?presetName(catalog,report?.profile.preset):undefined});setExportNote('Validated. Choose “Save as PDF” in the print dialog.')}
+    catch(e){setExportNote(e instanceof Error?e.message:String(e))}
+  }
   const current=report&&practice?attempt(built()!):undefined
   function retry(next:string){
     setPrevious(current);setQuestion(next);setRecord(true);choose();window.scrollTo(0,0)
@@ -146,8 +174,8 @@ function Studio(){
       {!report&&<div className="choices">
         {['practice','political'].map((m,i)=><button disabled={!!busy} key={m} aria-pressed={m===mode} onClick={()=>{setMode(m);setChecked(false);setRecord(false)}}>
           <i>{i?<Landmark/>:<Mic/>}</i>
-          <span><strong>{i?'Political statement':'Interview practice'}</strong>
-          <small>{i?'Review a public speech or interview.':'Practice an answer and review your delivery.'}</small></span>
+          <span><strong>{i?'Political statement':'Speaking practice'}</strong>
+          <small>{i?'Review a public speech or interview.':'Interviews, presentations, pitches, debates and more.'}</small></span>
           <b>{m===mode&&<Check/>}</b>
         </button>)}
       </div>}
@@ -191,11 +219,11 @@ function Studio(){
           <button className="again" disabled={coaching} onClick={()=>{setPrevious(undefined);choose();window.scrollTo(0,0)}}><RotateCcw/> New analysis</button>
         </section>:<section>
           <h2>Analysis settings</h2>
-          {practice&&!busy&&<ProfileInputs profile={profile} change={p=>{
-            if(question===generate(profile,index))setQuestion(generate(p,index))
+          {practice&&!busy&&<ProfileInputs profile={profile} catalog={catalog} change={p=>{
+            if(question===generate(profile,index,catalog)||question===generate(profile,index))setQuestion(generate(p,index,catalog))
             setProfile(p)
           }}/>}
-          <div className="label">{practice?'Interview question':'Review focus'}{practice&&<button disabled={!!busy} onClick={()=>{setIndex(index+1);setQuestion(generate(profile,index+1))}}><Shuffle/> Next question</button>}</div>
+          <div className="label">{practice?(profile.preset==='interview'?'Interview question':'Prompt or topic'):'Review focus'}{practice&&<button disabled={!!busy} onClick={()=>{setIndex(index+1);setQuestion(generate(profile,index+1,catalog))}}><Shuffle/> Next prompt</button>}</div>
           {practice?<textarea aria-label="Interview question" disabled={!!busy} value={question} maxLength={1000} onChange={e=>setQuestion(e.target.value)}/>:<>
             <small>Check public statements against records, verify numbers and compare earlier quotes.</small>
             <div className="pc-languages">
@@ -230,9 +258,9 @@ function Studio(){
               const next=e.key==='ArrowRight'?list[(at+1)%list.length]:e.key==='ArrowLeft'?list[(at-1+list.length)%list.length]:null
               if(next){e.preventDefault();setTab(next);document.getElementById('tab-'+next)?.focus()}}}>{label}</button>)}</div>
         {TABS[practice?'practice':'political'].map(([id])=><div key={id} role="tabpanel" id={'panel-'+id} aria-labelledby={'tab-'+id} hidden={tab!==id}>
-          {id==='overview'&&(practice?<PracticeOverview {...{question,work,points,retry,go,previous}} delivery={report.delivery} current={current!}/>:
+          {id==='overview'&&(practice?<PracticeOverview {...{question,work,points,retry,go,previous,catalog,plan,makePlan,planNote}} delivery={report.delivery} current={current!}/>:
             <PoliticalOverview state={political} {...{quotes,points,go}} delivery={report.delivery}/>)}
-          {id==='coach'&&work&&<Interview {...{report,session,work,setWork,retry,maximum,seek}} points={points.filter(p=>p.key==='q').map(p=>p.point)} busy={coaching} setBusy={setCoaching}/>}
+          {id==='coach'&&work&&<Interview {...{report,session,work,setWork,retry,maximum,seek,catalog}} points={points.filter(p=>p.key==='q').map(p=>p.point)} busy={coaching} setBusy={setCoaching}/>}
           {id==='claims'&&session&&<Political {...{report,session,maximum,seek}} busy={coaching} setBusy={setCoaching} save={setPolitical as (d:unknown)=>void}/>}
           {id==='relevance'&&<AnswerRelevance {...{questions,responses,points,setPoints,proposals,seek}} political={!practice}/>}
           {id==='words'&&session&&<SpeakerWords {...{session,quotes,setQuotes,seek}} turns={political?.turns||[]} ready={!!political?.confirmed}
@@ -243,15 +271,17 @@ function Studio(){
             reviewed={practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text)} roles={practice?undefined:political?.turns.map(t=>t.role)}/>}
           {id==='language'&&<LanguageCheck report={report} now={now} seek={seek}
             reviewed={practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text)}/>}
-          {id==='star'&&<Review question={question} notes={notes} update={setNotes}/>}
+          {id==='star'&&<Review question={question} notes={notes} update={setNotes} items={items} title={reviewTitle}/>}
           {id==='export'&&<section className="review export">
             <h2>Export report</h2>
             <p>The report follows schema 1.1 and is checked by the local server before download. It includes methodology, limitations, timestamps, sources{practice?', the rubric version':''} and the measurements shown here.</p>
             <label className="pc-check"><input type="checkbox" checked={withTranscript} onChange={e=>setWithTranscript(e.target.checked)}/>Include the transcript (original and reviewed text)</label>
             <ul className="dl-notes"><li>Never included: private practice notes, how-you-felt notes, raw video or audio, face landmarks, access tokens.</li>
-              <li>{practice?'STAR self-review checks are included.':'Claims keep their quoted words even without the transcript.'}</li>
+              <li>{practice?'Self-review checks and the practice plan are included.':'Claims keep their quoted words even without the transcript.'}</li>
               <li>The file stays on your device. Treat it as private if it contains a transcript.</li></ul>
-            <button className="primary" onClick={download}><Download/> Validate and download JSON</button>
+            <div className="pc-row"><button className="primary" onClick={download}><Download/> Validate and download JSON</button>
+              <button className="outline" onClick={pdf}><FileText/> Validate and save as PDF</button></div>
+            <small>PDF uses your browser's print dialog. Sinhala text is shaped by the browser and the font is embedded in the file. Source links stay clickable.</small>
             {exportNote&&<p role="status">{exportNote}</p>}
             <small className="retention">{dirty?'You have changes that are not in a downloaded report. Closing or refreshing this tab loses them.':'Your latest changes are in the downloaded report.'}</small>
           </section>}

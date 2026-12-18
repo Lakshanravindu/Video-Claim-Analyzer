@@ -1,6 +1,6 @@
 import type {Delivery} from './Delivery'
 export interface Profile {
-  role:string; level:string; language:string; reply_language:string; kind:string; target:string
+  role:string; level:string; language:string; reply_language:string; kind:string; preset:string; target:string
 }
 export interface Segment {
   text:string; start_sec:number; end_sec:number
@@ -17,7 +17,7 @@ export async function submit(session:Session,path:string,body:unknown){
   return json
 }
 export interface Report {
-  profile:{role:string;level:string;kind:string;language:string;reply_language?:string;target_seconds:number}
+  profile:{role:string;level:string;kind:string;preset?:string;language:string;reply_language?:string;target_seconds:number}
   segments:Segment[];warning:string;tier:string
   mode: string; question: string; duration_sec: number; width: number; height: number;
   peak_db:number; codec: string; quiet_intervals:{start_sec:number;end_sec:number}[]

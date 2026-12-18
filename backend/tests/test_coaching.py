@@ -134,7 +134,7 @@ def test_loop(studio,fake,tmp_path,monkeypatch):
     key=job["job_id"]
     url="/api/jobs/"+key
     client.headers["Authorization"]="Bearer "+job["token"]
-    for _ in range(200):
+    for _ in range(1200):  # up to 60 s on a cold start (MediaPipe and FFmpeg load)
         if client.get(url).json()["status"]=="done":
             break
         time.sleep(.05)

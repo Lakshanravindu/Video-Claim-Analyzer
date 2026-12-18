@@ -24,7 +24,7 @@ def poll(client, response):
     url = "/api/jobs/" + job["job_id"]
     headers = {"Authorization":"Bearer " + job["token"]}
     assert client.get(url).status_code == 404
-    for _ in range(200):
+    for _ in range(1200):  # up to 60 s on a cold start (MediaPipe and FFmpeg load)
         result = client.get(url, headers=headers).json()
         if result["status"] != "processing":
             assert not list(main.TEMP.iterdir())

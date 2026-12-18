@@ -126,7 +126,7 @@ def clip(path):
 def finish(client, response):
     job = response.json()
     url, headers = "/api/jobs/" + job["job_id"], {"Authorization": "Bearer " + job["token"]}
-    for _ in range(300):
+    for _ in range(1200):  # up to 60 s on a cold start (MediaPipe and FFmpeg load)
         if client.get(url, headers=headers).json()["status"] != "processing":
             break
         time.sleep(.05)

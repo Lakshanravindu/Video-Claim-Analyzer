@@ -134,3 +134,4 @@ h1{font-size:28px}
 h2{font-size:17px}
 nav strong{font-size:19px}
 }
+.qb{width:100%;margin:0 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit}

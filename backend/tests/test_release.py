@@ -192,8 +192,12 @@ def test_profile_validation_and_boundaries(client, report):
                    moments=[dict(**SPAN, label="Pause", detail="Replay")], movements=[], earlier=[])
     data = dict(report, profile=profile)
     url = "/api/reports/validate"
-    assert client.post(url, json=data).json()["profile"] == profile
-    for path, value in [(["snapshot", "duration"], 12), (["moments", 0, "end_sec"], 11),
+    # Older reports without AI scores stay valid; the scores default to empty.
+    assert client.post(url, json=data).json()["profile"] == dict(profile, snapshot=dict(snapshot, ai_overall=None, ai_categories=None))
+    scored = dict(snapshot, ai_overall=71, ai_categories=dict(eye_contact=60, body_language=None, voice=82, content=70))
+    assert client.post(url, json=edited(data, ["profile", "snapshot"], scored)).json()["profile"]["snapshot"] == scored
+    for path, value in [(["snapshot", "duration"], 12), (["snapshot", "ai_overall"], 101),
+                        (["snapshot", "ai_categories"], dict(eye_contact=60, body_language=None, voice=82, content=70, mood=1)), (["moments", 0, "end_sec"], 11),
                         (["snapshot", "camera"], 2), (["earlier"], [snapshot]*6),
                         (["snapshot", "version"], "other"), (["earlier"], [dict(snapshot, transcript="x")])]:
         assert client.post(url, json=edited(data, ["profile", *path], value)).status_code >= 400

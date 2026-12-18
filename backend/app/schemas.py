@@ -211,6 +211,13 @@ class MovementSummary(Model):
     gap: Number | None = Field(ge=0, le=1)
 
 
+class AiScores(Model):
+    eye_contact: int | None = Field(ge=0, le=100)
+    body_language: int | None = Field(ge=0, le=100)
+    voice: int | None = Field(ge=0, le=100)
+    content: int | None = Field(ge=0, le=100)
+
+
 class ProfileSnapshot(Model):
     mode: Literal["political", "practice"]
     generated_at: Short
@@ -224,6 +231,9 @@ class ProfileSnapshot(Model):
     basis: Short
     scope: Short
     rated_weight: int = Field(ge=0, le=100)
+    # AI report card scores, so progress can be compared across attempts without the transcript.
+    ai_overall: int | None = Field(default=None, ge=0, le=100)
+    ai_categories: AiScores | None = None
 
 
 class CommunicationProfile(Model):

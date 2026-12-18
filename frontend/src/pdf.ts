@@ -72,15 +72,33 @@ function profileHtml(p:T.CommunicationProfile){
     </div>`
 }
 
+const CARD_NAMES:Record<string,[string,string]>={eye_contact:['Eye contact',''],body_language:['Body language','Body language'],
+  voice:['Voice & fluency','Professional delivery'],content:['Answer content','Message clarity']}
+/** The AI report card first: scores, then what to fix and what to keep, each with its time. */
+function cardHtml(c:T.Scorecard,practice:boolean){
+  const name=(k:string)=>CARD_NAMES[k]?.[practice?0:1]||k
+  const cats=c.categories.filter(x=>practice||x.key!=='eye_contact')
+  const item=(x:T.CardItem)=>`${at(x)} · <b>${esc(name(x.category))}</b> · ${text(x.label)}${x.text?' · “'+text(x.text)+'”':''}<br>${text(x.note)}${x.tip?` <i>${practice?'Try: ':''}${text(x.tip)}</i>`:''}`
+  return section(practice?'Report card':'Speech review',
+    `<p class="score"><b>Overall ${c.overall==null?'—':c.overall+' / 100'}</b> · AI scores from the measurements and transcript text${practice?'':' of the speaker\'s turns'}. They never judge honesty, emotions or whether a claim is true.</p>
+    <table><thead><tr><th>Category</th><th>Score</th><th>Summary</th></tr></thead><tbody>${
+      cats.map(x=>`<tr><td>${esc(name(x.key))}</td><td>${x.score==null?'—':x.score}</td><td>${x.score==null?'Not enough evidence.':text(x.summary)}</td></tr>`).join('')}</tbody></table>
+    <h3>${practice?'Fix these':'Weak moments'}</h3>${list(c.fix.map(item))}
+    <h3>${practice?'Keep doing':'Strong moments'}</h3>${list(c.good.map(item))}
+    ${c.dropped?`<small>${c.dropped} AI note(s) left out because their moment or quote could not be checked.</small>`:''}`)
+}
+
 export function reportHtml(r:T.Report,opts:{presetName?:string}={}):string{
   const practice=r.mode==='practice'
   const out:string[]=[]
-  const title=r.profile?'Behavioral &amp; communication profile':practice?'Practice report':'Statement review report'
-  out.push('<div class="brand">SPEAKLENS &nbsp; / &nbsp; '+(practice?'PRACTICE':'STATEMENT REVIEW')+'</div>')
+  const title=practice?'Interview report':'Speech review report'
+  out.push('<div class="brand">SPEAKLENS &nbsp; / &nbsp; '+(practice?'INTERVIEW PRACTICE':'SPEECH REVIEW')+'</div>')
   out.push(`<h1>${title}</h1><div class="meta"><span>Generated ${esc(r.generated_at.slice(0,16).replace('T',' '))} UTC</span><span>Schema ${esc(r.schema_version)}</span>
     <span>Measurements ${esc(r.measurement_version)}</span><span>Tier ${esc(r.tier)}</span><span>Duration ${clock(r.duration_sec)}</span>
     <span>Languages ${esc(r.languages.join(', '))}</span>${practice&&opts.presetName?`<span>${esc(opts.presetName)}</span>`:''}</div>`)
   out.push('<p class="note">Delivery measurements describe observable signals only. They do not show stress, fear, honesty or confidence'+(practice?'.':', and never affect claim verdicts.')+'</p>')
+  if(r.scorecard)out.push(cardHtml(r.scorecard,practice))
+  else out.push(section(practice?'Report card':'Speech review','<p class="muted">No AI scores in this report. Scores need Standard mode and an approved request.</p>'))
   if(r.profile)out.push(profileHtml(r.profile))
   if(r.mode==='practice'){
     out.push(section('Prompt',`<blockquote>${text(r.question)||'No prompt entered'}</blockquote>`))

@@ -36,6 +36,8 @@ class Job:
     result: dict | None = None
     error: str | None = None
     task: asyncio.Task | None = None
+    # Transcript segments so far, so the browser can show words while the analysis runs.
+    partial: list = field(default_factory=list)
 
 
 jobs: dict[str, Job] = {}
@@ -123,7 +125,8 @@ async def process(job, folder, path, mode, question, tier, profile, transcript, 
                 job.stage = "Transcribing speech on this computer…"
                 try:
                     segments, warning = await asyncio.to_thread(
-                        speech.transcribe, path, job.cancelled, profile["language"], stats["duration_sec"])
+                        speech.transcribe, path, job.cancelled, profile["language"], stats["duration_sec"],
+                        lambda seg: len(job.partial) < speech.PARTIAL_LIMIT and job.partial.append(speech.partial(seg)))
                 except Exception:
                     warning = "Local transcription failed. Enter your answer manually."
             delivery = None
@@ -213,9 +216,11 @@ def authorized(key, request):
 
 
 @app.get("/api/jobs/{key}")
-async def status(key: str, request: Request):
+async def status(key: str, request: Request, since: int = 0):
     job = authorized(key, request)
-    return {"status": job.status, "stage":job.stage, "error": job.error}
+    # Segments from index `since` on; the browser keeps what it already has.
+    return {"status": job.status, "stage":job.stage, "error": job.error,
+            "partial": job.partial[max(since, 0):], "partial_count": len(job.partial)}
 
 
 @app.get("/api/jobs/{key}/results")

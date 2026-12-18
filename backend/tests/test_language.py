@@ -103,6 +103,17 @@ def test_mixed_language_uses_per_segment_detection(monkeypatch, tmp_path):
     assert segments[0]["words"][0]["probability"] == 0.42 and segments[0]["words"][0]["language"] == "en"
     speech.transcribe(tmp_path / "input", cancel, "si", 5)
     assert calls["language"] == "si" and calls["multilingual"] is False
+    seen = []
+    speech.transcribe(tmp_path / "input", cancel, "en", 5, seen.append)
+    assert [x["text"] for x in seen] == ["software"]
+
+
+def test_partial_segments_list_hard_fillers_only():
+    seg = dict(start_sec=1.0, end_sec=3.0, text="Um, I like it.", words=[
+        dict(text=" Um,", start_sec=1.0), dict(text=" I", start_sec=1.4),
+        dict(text=" like", start_sec=1.6), dict(text=" it.", start_sec=1.9)])
+    assert speech.partial(seg) == dict(start_sec=1.0, end_sec=3.0, text="Um, I like it.",
+                                       fillers=[dict(text="Um", start_sec=1.0)])
 
 
 @pytest.fixture

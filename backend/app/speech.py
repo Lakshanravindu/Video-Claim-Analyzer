@@ -16,7 +16,17 @@ def available():
             and (MODEL / ".ready").exists())
 
 
-def transcribe(path, cancel, language, duration):
+PARTIAL_LIMIT = 400
+
+
+def partial(segment):
+    """What the browser shows while the rest is still transcribing: the text, its time and hard fillers."""
+    fillers = [dict(text=w["text"].strip(" ,.?!"), start_sec=w["start_sec"]) for w in segment["words"]
+               if _re.sub(r"[^\w\u0D80-\u0DFF]", "", w["text"].lower()) in FILLERS]
+    return dict(start_sec=segment["start_sec"], end_sec=segment["end_sec"], text=segment["text"][:600], fillers=fillers)
+
+
+def transcribe(path, cancel, language, duration, on_segment=lambda s: None):
     if not available():
         return [], "Offline speech model unavailable. Enter your answer manually."
     from faster_whisper import WhisperModel
@@ -51,10 +61,12 @@ def transcribe(path, cancel, language, duration):
                         or word["end_sec"] - group[0]["start_sec"] >= 15):
                     result.append(dict(start_sec=group[0]["start_sec"], end_sec=word["end_sec"],
                                        text="".join(w["text"] for w in group).strip(), words=group))
+                    on_segment(result[-1])
                     group = []
         else:
             result.append(dict(start_sec=round(float(start), 3), end_sec=round(float(end), 3),
                                text=part.text.strip(), words=words))
+            on_segment(result[-1])
     return result, "" if result else "No clear speech detected. Enter your answer manually."
 
 

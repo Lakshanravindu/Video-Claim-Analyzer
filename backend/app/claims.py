@@ -77,6 +77,9 @@ def figures(text):
         except InvalidOperation:
             continue
         unit = (m["unit"] or "").strip().casefold()
+        # Ordinals such as 10th or 2nd name a position, not an amount.
+        if not unit and not m["cur"] and re.match(r"(?:st|nd|rd|th)(?![a-z])", norm[m.end("num"):], re.IGNORECASE):
+            continue
         pre = m["pre"] or ""
         points = bool(unit) and bool(re.fullmatch(POINTS, " " + unit, re.IGNORECASE)) and "%" not in unit
         percent = bool(m["pct_pre"]) or "%" in unit or "cent" in unit

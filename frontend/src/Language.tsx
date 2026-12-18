@@ -9,6 +9,8 @@ export const scriptOf=(text:string)=>/[඀-෿]/.test(text)?'si':/[A-Za-z]/.test
 
 const MEASURES:[string,string][]=[['transcription','Transcription'],['fillers','Filler detection'],['pace','Pace and syllable rate'],
   ['numerals','Sinhala number reading'],['flags','Words-to-check flags']]
+// English has no Sinhala-specific checks; its measures await a benchmark on annotated recordings instead.
+const ENGLISH_MEASURES:[string,string][]=[['transcription','Transcription'],['fillers','Filler detection'],['pace','Pace'],['flags','Words-to-check flags']]
 const KINDS:Record<string,string>={numeral:'Number',date:'Date',negation:'Negation',name:'Name'}
 const pct=(n:number|null|undefined)=>n==null?'—':Math.round(n*100)+'%'
 type Filler={text:string;start_sec:number;end_sec:number;language?:string}
@@ -51,15 +53,16 @@ export function LanguageCheck({report,now,seek,reviewed}:{report:Report;now:numb
 
   return <section className="review language">
     <h2>Language check</h2>
-    <p>Sinhala and mixed Sinhala-English support is new. A native speaker can confirm here what the app heard and counted, then download validation notes for the team. Nothing on this tab changes the report.</p>
+    <p>{spoken==='en'?'This recording was recognized as English. You can still confirm what the app heard and counted here and download notes for the team. Sinhala number reading does not apply.':
+      'Sinhala and mixed Sinhala-English support is new. A native speaker can confirm here what the app heard and counted, then download validation notes for the team.'} Nothing on this tab changes the report.</p>
     <div className="lg-summary">
       <div><small>Speech language</small><strong>{LANGUAGE_NAMES[spoken]||spoken}</strong></div>
       <div><small>Sinhala words</small><strong>{pct(review.mix.sinhala_share)}</strong></div>
       <div><small>English words</small><strong>{pct(review.mix.english_share)}</strong></div>
       <div><small>Language switches</small><strong>{review.mix.switches}</strong></div>
     </div>
-    <ul className="lg-status" aria-label="Validation status">{MEASURES.map(([key,label])=><li key={key} className={review.validation[key]?'ok':''}>
-      <strong>{label}</strong><span>{review.validation[key]?'Validated':'Not yet validated with native speakers'}</span></li>)}</ul>
+    <ul className="lg-status" aria-label="Validation status">{(spoken==='en'?ENGLISH_MEASURES:MEASURES).map(([key,label])=><li key={key} className={review.validation[key]?'ok':''}>
+      <strong>{label}</strong><span>{review.validation[key]?'Validated':spoken==='en'?'Not yet benchmarked on annotated recordings':'Not yet validated with native speakers'}</span></li>)}</ul>
     {spoken!=='en'&&<small>English words spoken inside Sinhala can be written in Sinhala script by the recognizer, and Sinhala hesitation sounds can be dropped. Counts that depend on them may be incomplete.</small>}
 
     <h3>Words to check</h3>

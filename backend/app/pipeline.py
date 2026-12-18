@@ -9,7 +9,7 @@ import numpy as np
 
 from . import audio, changes, media, speech, vision
 
-VERSION = "0.7"
+VERSION = "0.8"
 FPS = 5.0
 
 
@@ -356,18 +356,29 @@ def window_features(duration, words, pauses, a, frames, body=None):
     return {k: v for k, v in rows.items() if v}
 
 
+def speech_spans(words, gap=0.3):
+    """Merge recognized word times into speech spans for voice measurements."""
+    spans = []
+    for w in words:
+        if spans and w["start_sec"] - spans[-1][1] <= gap:
+            spans[-1][1] = max(spans[-1][1], w["end_sec"])
+        else:
+            spans.append([w["start_sec"], w["end_sec"]])
+    return spans
+
+
 def measure(path, stats, segments, cancel, visual=True, language="auto", progress=lambda s: None):
     duration = stats["duration_sec"]
     out = dict(measurement_version=VERSION, quality=[], voice={}, speech={}, face=None, body=None,
                changes=[], change_notes={}, series={}, windows={}, skipped=[], warnings=[])
     progress("Measuring voice and pauses…")
+    words = speech.words_of(segments)
     try:
-        a = audio.measure(media.pcm(path, cancel), duration)
+        a = audio.measure(media.pcm(path, cancel), duration, speech_spans(words))
     except InterruptedError:
         raise
     except Exception:
         a = dict(available=False, reason="Audio measurement failed.")
-    words = speech.words_of(segments)
     out["speech"] = speech.measure(segments, duration, language, a.get("activity") or [])
     out["quality"].extend(audio_quality(a))
     if not out["speech"].get("available"):

@@ -251,3 +251,21 @@ def test_report_accepts_advanced_records(studio):
     assert client.post("/api/reports/validate", json=data).status_code == 200
     data["cross_checks"][0]["tracks"] = ["audio", "screen"]
     assert client.post("/api/reports/validate", json=data).status_code == 422
+
+
+def test_ordinals_are_not_amounts():
+    from backend.app import claims
+    found = [f.raw for f in claims.figures("The 10th conference follows the 9th; 2nd place and 3 million people.")]
+    assert found == ["3 million"]
+
+
+def test_pitch_ignores_music_outside_speech():
+    from backend.app import audio
+    rate, t = audio.RATE, np.arange(0, 6, 1 / audio.RATE)
+    # A 330 Hz "intro tune" for two seconds, then a 140 Hz voice-like tone.
+    x = np.where(t < 2, 0.3 * np.sin(2 * np.pi * 330 * t), 0.3 * np.sin(2 * np.pi * 140 * t)).astype(np.float32)
+    everything = audio.measure(x, 6.0)
+    speech_only = audio.measure(x, 6.0, [(2.2, 5.8)])
+    assert everything["pitch_range_hz"][1] > 300 and everything["pitch_scope"] == "all voiced sound"
+    assert abs(speech_only["pitch_median_hz"] - 140) < 5 and speech_only["pitch_range_hz"][1] < 160
+    assert speech_only["pitch_scope"] == "recognized speech"

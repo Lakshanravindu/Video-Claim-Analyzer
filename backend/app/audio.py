@@ -52,7 +52,12 @@ def bins(times, values, duration, width=0.5, reducer=np.nanmedian):
     return out
 
 
-def measure(x, duration):
+SPEECH_PAD = 0.15    # seconds kept around recognized words when limiting pitch to speech
+
+
+def measure(x, duration, speech=None):
+    """Voice measurements. With speech spans from the recognizer, pitch is measured only inside
+    them, so intro music or sound effects between words do not count as the speaker's voice."""
     x = np.asarray(x, np.float32)[: int(duration * RATE) + RATE]
     frames = framed(x)
     if len(frames) < 25:
@@ -66,6 +71,11 @@ def measure(x, duration):
     gate = max(-55.0, floor + 10) if known else -50.0
     active = level > gate
     hz = pitch_track(frames, level, floor if known else -70.0)
+    if speech:
+        inside = np.zeros(len(times), bool)
+        for start, end in speech:
+            inside |= (times >= start - SPEECH_PAD) & (times <= end + SPEECH_PAD)
+        hz = np.where(inside, hz, np.nan)
     voiced = np.isfinite(hz)
     clipped = float(np.mean(np.abs(x) >= 0.999)) if len(x) else 0.0
     active_level = level[active]
@@ -81,6 +91,7 @@ def measure(x, duration):
         snr_db=None if speech_db is None or floor <= -90 or not known else round(speech_db - floor, 1),
         clipped_fraction=round(clipped, 5),
         voiced_sec=round(float(voiced.sum() * HOP / RATE), 2),
+        pitch_scope="recognized speech" if speech else "all voiced sound",
         active_sec=round(float(active.sum() * HOP / RATE), 2),
         series=dict(level_db=bins(times, np.where(active, level, np.nan), duration),
                     pitch_hz=bins(times, hz, duration), step_sec=0.5),

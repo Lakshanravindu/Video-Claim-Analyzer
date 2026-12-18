@@ -158,7 +158,7 @@ export function DeliveryPanel({delivery:d,duration,now,seek,political}:{delivery
       <button className="dl-dismiss" aria-label={'Dismiss repeat '+x.text+' as deliberate emphasis'} onClick={()=>setHidden(new Set([...hidden,x.text+x.start_sec]))}>Deliberate</button></span>)}</div>}
     {v.available?<Tiles rows={[
       ['Median pitch',v.pitch_median_hz==null?'Unavailable':num(v.pitch_median_hz,0)+' Hz',v.pitch_range_hz?`10–90%: ${num(v.pitch_range_hz[0],0)}–${num(v.pitch_range_hz[1],0)} Hz`:'Too little voiced sound'],
-      ['Pitch variation',v.pitch_variation_st==null?'Unavailable':num(v.pitch_variation_st)+' semitones','Standard deviation'],
+      ['Pitch variation',v.pitch_variation_st==null?'Unavailable':num(v.pitch_variation_st)+' semitones',v.pitch_scope==='recognized speech'?'Standard deviation · within recognized speech only':'Standard deviation · all voiced sound, including any music'],
       ['Speech level',v.speech_level_db==null?'Unavailable':num(v.speech_level_db)+' dBFS',v.level_variation_db==null?'':`Varies ${num(v.level_variation_db)} dB`],
       ['Voiced time',num(v.voiced_sec)+' s'],
     ]}/>:<p>{v.reason}</p>}

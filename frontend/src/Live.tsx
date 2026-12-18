@@ -7,7 +7,8 @@ import type {Report} from './api'
 import {time} from './Interview'
 import {evidenceAt,type Assessment} from './assessment'
 import type {PoliticalState} from './report'
-import {EyelidTracker,eyelidOpening,type Eyelid} from './eyelid'
+import {EyelidTracker,eyelidOpening,EYELIDS,CLOSED,type Eyelid} from './eyelid'
+import {SIGNALS,signalScores,headDirection,gazeDirection,type SignalKey} from './faceSignals'
 import './live.css'
 
 /**
@@ -18,7 +19,9 @@ import './live.css'
 export type LiveFace={faces:number;yaw:number|null;pitch:number|null;roll:number|null
   gaze:string;quality:string;shapes:Record<string,number>;points:number
   /** Share of the usual eye opening lost (0–1) and the closed state, or null while the usual opening is learned. */
-  eyelid:Eyelid|null}
+  eyelid:Eyelid|null
+  /** Movement scores from 0 to 1, combined as in the recording analysis. */
+  signals:Partial<Record<SignalKey,number>>}
 type Span={start_sec:number;end_sec:number}
 type Win=Span&{value:number|null;coverage:number}
 
@@ -41,7 +44,7 @@ function yawOf(data:number[]|undefined){
 function faceData(result:ReturnType<FaceLandmarker['detectForVideo']>,video:HTMLVideoElement,light:CanvasRenderingContext2D|null,
   lids?:(eyes:[number,number])=>Eyelid|null):LiveFace{
   const faces=result.faceLandmarks.length
-  const empty={faces,yaw:null,pitch:null,roll:null,gaze:'Unavailable',quality:faces?'Multiple faces':'No face',shapes:{},points:0,eyelid:null}
+  const empty={faces,yaw:null,pitch:null,roll:null,gaze:'Unavailable',quality:faces?'Multiple faces':'No face',shapes:{},points:0,eyelid:null,signals:{}}
   if(faces!==1)return empty
   const points=result.faceLandmarks[0],xs=points.map(p=>p.x),ys=points.map(p=>p.y)
   const size=Math.max(...xs)-Math.min(...xs)
@@ -75,18 +78,109 @@ function faceData(result:ReturnType<FaceLandmarker['detectForVideo']>,video:HTML
     lid?.closed?'Eyes closed':
     Math.abs(yaw)>25||Math.abs(pitch)>25?'Head turned':strength>=45?direction:
     Math.abs(yaw)<=15&&Math.abs(pitch)<=15?'Near camera':'Off axis'
-  return {faces,yaw,pitch,roll,gaze,quality,shapes,points:points.length,eyelid:lid}
+  return {faces,yaw,pitch,roll,gaze,quality,shapes,points:points.length,eyelid:lid,signals:signalScores(shapes)}
 }
 
 const OVAL=FaceLandmarker.FACE_LANDMARKS_FACE_OVAL
 const MESH=FaceLandmarker.FACE_LANDMARKS_TESSELATION
-const FEATURES=[...FaceLandmarker.FACE_LANDMARKS_LEFT_EYE,...FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE,
-  ...FaceLandmarker.FACE_LANDMARKS_LEFT_EYEBROW,...FaceLandmarker.FACE_LANDMARKS_RIGHT_EYEBROW,...FaceLandmarker.FACE_LANDMARKS_LIPS]
+const REGIONS={eyes:[...FaceLandmarker.FACE_LANDMARKS_LEFT_EYE,...FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE],
+  brows:[...FaceLandmarker.FACE_LANDMARKS_LEFT_EYEBROW,...FaceLandmarker.FACE_LANDMARKS_RIGHT_EYEBROW],
+  lips:FaceLandmarker.FACE_LANDMARKS_LIPS}
+const BLUE='rgba(83,120,255,.9)',ACTIVE='#f59e0b',OPEN='#22c55e',AXIS='#22d3ee'
+/** Iris centre and one rim point per eye, present in the 478-point mesh. */
+const IRISES=[[473,474],[468,469]] as const
+type Px=(p:{x:number;y:number})=>readonly [number,number]
+
+function arrow(g:CanvasRenderingContext2D,x:number,y:number,dx:number,dy:number,color:string,width:number){
+  const len=Math.hypot(dx,dy)
+  g.strokeStyle=g.fillStyle=color;g.lineWidth=width
+  if(len<3){g.beginPath();g.arc(x,y,width+1,0,Math.PI*2);g.fill();return}
+  const ux=dx/len,uy=dy/len,head=Math.min(8,len*.45)
+  g.beginPath();g.moveTo(x,y);g.lineTo(x+dx,y+dy);g.stroke()
+  g.beginPath();g.moveTo(x+dx,y+dy)
+  g.lineTo(x+dx-ux*head-uy*head*.55,y+dy-uy*head+ux*head*.55);g.lineTo(x+dx-ux*head+uy*head*.55,y+dy-uy*head-ux*head*.55)
+  g.closePath();g.fill()
+}
+
+/** The landmark geometry behind the eyelid rule, the head axis and the gaze estimate. */
+function drawGeometry(g:CanvasRenderingContext2D,points:{x:number;y:number}[],px:Px,reading:LiveFace,
+  head:{dx:number;dy:number}|null,gaze:{dx:number;dy:number}|null,faceHeight:number){
+  const lid=reading.eyelid,color=lid==null?'rgba(255,255,255,.9)':lid.closed?ACTIVE:OPEN
+  const seg=(a:number,b:number)=>{const p=px(points[a]),q=px(points[b]);g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1])}
+  let eyeWidth=0
+  for(const [inner,outer,up1,up2,low1,low2] of EYELIDS){
+    g.strokeStyle=color;g.lineWidth=1;g.setLineDash([3,2]);g.beginPath();seg(inner,outer);g.stroke();g.setLineDash([])
+    g.lineWidth=1.8;g.beginPath();seg(up1,low1);seg(up2,low2);g.stroke()
+    g.fillStyle=color
+    for(const k of [inner,outer,up1,up2,low1,low2]){const [x,y]=px(points[k]);g.beginPath();g.arc(x,y,1.8,0,Math.PI*2);g.fill()}
+    const a=px(points[inner]),b=px(points[outer]);eyeWidth=Math.max(eyeWidth,Math.hypot(a[0]-b[0],a[1]-b[1]))
+  }
+  // The gaze arrow is hidden while the eyes are closed, as is the gaze reading.
+  if(points.length>=478&&!lid?.closed)for(const [centre,rim] of IRISES){
+    const [x,y]=px(points[centre]),[rx,ry]=px(points[rim])
+    g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=1;g.beginPath();g.arc(x,y,Math.max(2,Math.hypot(x-rx,y-ry)),0,Math.PI*2);g.stroke()
+    if(gaze)arrow(g,x,y,gaze.dx*eyeWidth*2.2,gaze.dy*eyeWidth*2.2,'#fde047',1.4)
+  }
+  if(head){const [x,y]=px(points[1]);arrow(g,x,y,head.dx*faceHeight*.7,head.dy*faceHeight*.7,AXIS,2.2)}
+}
+
+/** Card beside the face with the live readings and this recording's thresholds. */
+function drawCard(g:CanvasRenderingContext2D,face:{x0:number;x1:number;y0:number},view:{width:number;height:number},n:number,
+  reading:LiveFace,head:{dx:number;dy:number}|null,thresholds:Record<string,number>){
+  const scale=Math.max(.72,Math.min(1,view.width/820)),W=236,row=15,H=12+row*(4+SIGNALS.length)+4
+  let x=face.x1+8
+  if(x+W*scale>view.width)x=face.x0-8-W*scale
+  x=Math.max(0,Math.min(view.width-W*scale,x))
+  const y=Math.max(0,Math.min(view.height-H*scale,face.y0))
+  g.save();g.translate(x,y);g.scale(scale,scale)
+  g.fillStyle='rgba(15,23,42,.82)';g.beginPath();g.roundRect(0,0,W,H,8);g.fill()
+  g.fillStyle='#335be7';g.beginPath();g.roundRect(0,0,W,22,[8,8,0,0]);g.fill()
+  g.fillStyle='#fff';g.font='600 12px system-ui, sans-serif';g.fillText(`Face ${n} · live measurements`,8,15)
+  let line=22+row
+  const text=(label:string,value:string,color='#fff')=>{
+    g.font='11px system-ui, sans-serif';g.fillStyle='#cbd5e1';g.fillText(label,8,line)
+    g.fillStyle=color;g.font='600 11px system-ui, sans-serif';g.fillText(value,72,line);line+=row
+  }
+  // Directions come from the drawn axis so the words and the arrow agree. Left and right are the speaker's.
+  const angle=(deg:number|null,v:number|null|undefined,a:string,b:string)=>{
+    if(deg==null)return '—'
+    const d=Math.round(Math.abs(deg))
+    return d&&v?`${d}° ${v>0?a:b}`:`${d}°`
+  }
+  text('Head',reading.yaw==null?'—':'turn '+angle(reading.yaw,head?.dx,'their left','their right')+
+    (reading.pitch==null?'':' · '+angle(reading.pitch,head&&-head.dy,'up','down')),AXIS)
+  text('Gaze',reading.gaze,reading.gaze==='Eyes closed'?ACTIVE:'#fde047')
+  for(const [key,label] of SIGNALS){
+    const lid=key==='eye_closure'
+    const value=lid?reading.eyelid?.closure??null:reading.signals[key]??null
+    const limit=lid?CLOSED:thresholds[key]
+    const on=lid?!!reading.eyelid?.closed:value!=null&&limit!=null&&value>=limit
+    g.font='11px system-ui, sans-serif';g.fillStyle=on?ACTIVE:'#cbd5e1';g.fillText(label,8,line)
+    const bx=108,bw=82,by=line-8
+    g.fillStyle='rgba(255,255,255,.14)';g.fillRect(bx,by,bw,8)
+    if(value!=null){g.fillStyle=on?ACTIVE:'#8ea6ff';g.fillRect(bx,by,bw*Math.min(1,value),8)}
+    if(limit!=null){g.fillStyle='#fff';g.fillRect(bx+bw*Math.min(1,limit)-1,by-2,2,12)}
+    g.fillStyle=on?ACTIVE:'#fff';g.font='600 11px system-ui, sans-serif'
+    g.fillText(value==null?(lid?'learning':'—'):value.toFixed(2),bx+bw+6,line)
+    line+=row
+  }
+  g.fillStyle='#94a3b8';g.font='10px system-ui, sans-serif'
+  g.fillText('0–1 scale · white tick: this recording\'s threshold',8,line-2)
+  g.restore()
+}
 
 /** Canvas over the video that draws the detected face mesh for the frame on screen. */
-export function FaceOverlay({video,enabled,onFace,onStatus}:{video:RefObject<HTMLVideoElement|null>;enabled:boolean
+export function FaceOverlay({video,enabled,labels,movement,onFace,onStatus}:{video:RefObject<HTMLVideoElement|null>;enabled:boolean
+  /** Draw the measurement geometry and a card of live readings beside a single face. */
+  labels:boolean;movement?:Movement
   onFace:(f:LiveFace|null)=>void;onStatus:(s:string)=>void}){
   const canvas=useRef<HTMLCanvasElement>(null)
+  // Read on each frame, so changing them does not reset the eyelid tracker.
+  const options=useRef({labels,thresholds:{} as Record<string,number>}),redraw=useRef(()=>{})
+  useEffect(()=>{
+    options.current={labels,thresholds:Object.fromEntries(Object.entries(movement?.signals||{}).map(([k,s])=>[k,s.threshold]))}
+    redraw.current()
+  },[labels,movement])
   useEffect(()=>{
     const c=canvas.current
     onFace(null);onStatus('')
@@ -100,6 +194,7 @@ export function FaceOverlay({video,enabled,onFace,onStatus}:{video:RefObject<HTM
     let multiAt=-Infinity
     const eyelids=new EyelidTracker()
     const invalidate=()=>{last=-1;lastReport=-Infinity;multiAt=-Infinity;eyelids.release()}
+    redraw.current=()=>{last=-1;lastReport=-Infinity}
     const v0=video.current
     const resize=new ResizeObserver(invalidate)
     if(v0){resize.observe(v0);v0.addEventListener('seeking',invalidate)}
@@ -131,6 +226,15 @@ export function FaceOverlay({video,enabled,onFace,onStatus}:{video:RefObject<HTM
       const rechecking=faces.length===1&&t-multiAt<=1
       // Eye openings are only learned from a single, usable face.
       const reading=faceData(result,v,light,rechecking?undefined:eyes=>eyelids.update(t,eyes))
+      const {labels:labelled,thresholds}=options.current
+      // Measurements are labelled only when the readings are: one usable face, not just after a group.
+      const measured=labelled&&faces.length===1&&!rechecking&&reading.points>0
+      const head=measured?headDirection(result.facialTransformationMatrixes?.[0]?.data):null
+      const gaze=measured&&reading.gaze!=='Head turned'&&reading.gaze!=='Unavailable'?gazeDirection(reading.shapes):null
+      const active=new Set<string>(measured?SIGNALS.flatMap(([key,,,region])=>{
+        const on=key==='eye_closure'?!!reading.eyelid?.closed:(reading.signals[key]??0)>=(thresholds[key]??Infinity)
+        return on?[region]:[]
+      }):[])
       faces.forEach((points,i)=>{
         const px=(p:{x:number;y:number})=>[ox+p.x*w,oy+p.y*h] as const
         const lines=(set:{start:number;end:number}[],style:string,width:number)=>{
@@ -139,7 +243,7 @@ export function FaceOverlay({video,enabled,onFace,onStatus}:{video:RefObject<HTM
           g.stroke()
         }
         lines(MESH,'rgba(255,255,255,.22)',.6)
-        lines(FEATURES,'rgba(83,120,255,.9)',1.2)
+        for(const [region,set] of Object.entries(REGIONS))lines(set,active.has(region)?ACTIVE:BLUE,active.has(region)?2:1.2)
         lines(OVAL,'rgba(83,120,255,.95)',1.6)
         g.fillStyle='rgba(255,255,255,.75)'
         for(let k=0;k<points.length;k+=6){const [x,y]=px(points[k]);g.fillRect(x-.8,y-.8,1.6,1.6)}
@@ -149,6 +253,11 @@ export function FaceOverlay({video,enabled,onFace,onStatus}:{video:RefObject<HTM
         g.strokeStyle='#335be7';g.lineWidth=2.5;g.beginPath()
         for(const [x,y,dx,dy] of [[x0,y0,1,1],[x1,y0,-1,1],[x0,y1,1,-1],[x1,y1,-1,-1]] as const){g.moveTo(x+dx*k,y);g.lineTo(x,y);g.lineTo(x,y+dy*k)}
         g.stroke()
+        if(measured){
+          drawGeometry(g,points,px,reading,head,gaze,y1-y0)
+          drawCard(g,{x0,x1,y0},box,i+1,reading,head,thresholds)
+          return
+        }
         const yaw=rechecking?null:reading.yaw
         const tag=`Face ${i+1}${yaw==null?'':' · head turn '+Math.round(Math.abs(yaw))+'°'}`
         g.font='600 12px system-ui, sans-serif'
@@ -159,7 +268,7 @@ export function FaceOverlay({video,enabled,onFace,onStatus}:{video:RefObject<HTM
       if(now-lastReport>=160||v.paused){
         lastReport=now
         onFace(rechecking?
-          {...reading,points:0,quality:'Rechecking',shapes:{},yaw:null,pitch:null,roll:null,gaze:'Unavailable',eyelid:null}:reading)
+          {...reading,points:0,quality:'Rechecking',shapes:{},yaw:null,pitch:null,roll:null,gaze:'Unavailable',eyelid:null,signals:{}}:reading)
       }
     }
     frame=requestAnimationFrame(draw)
@@ -233,16 +342,20 @@ type Signal={label:string;median:number;peak:number;threshold:number;count:numbe
 type MovementEvent=Span&{label:string;metric:string;peak_sec:number;peak:number}
 export type Movement={sample_fps:number;sampled:number;valid:number;signals:Record<string,Signal>;events:MovementEvent[]}
 const angle=(x?:number|null)=>x==null?'—':fmt(x)+'°'
-export function FaceDetails({face,tracking,meshOn,setMeshOn,available,status,movement,seek}:{
-  face:LiveFace|null;tracking:string;meshOn:boolean;setMeshOn:(v:boolean)=>void;available:boolean
+export function FaceDetails({face,tracking,meshOn,setMeshOn,labelsOn,setLabelsOn,available,status,movement,seek}:{
+  face:LiveFace|null;tracking:string;meshOn:boolean;setMeshOn:(v:boolean)=>void;labelsOn:boolean;setLabelsOn:(v:boolean)=>void;available:boolean
   status:string;movement?:Movement;seek:(t:number)=>void}){
   const [filter,setFilter]=useState('')
   const shapes=Object.entries(face?.shapes||{})
   const events=movement?.events.filter(e=>!filter||e.metric===filter)||[]
   return <>
     <div className="bar"><h2>Live face analysis</h2>
-      {available&&<label className="pc-check"><input type="checkbox" checked={meshOn} onChange={e=>setMeshOn(e.target.checked)}/>Track and draw face mesh</label>}</div>
+      {available&&<div className="lv-toggles"><label className="pc-check"><input type="checkbox" checked={meshOn} onChange={e=>setMeshOn(e.target.checked)}/>Track and draw face mesh</label>
+        <label className="pc-check"><input type="checkbox" checked={labelsOn} disabled={!meshOn} onChange={e=>setLabelsOn(e.target.checked)}/>Label measurements on the video</label></div>}</div>
     <small>{status||face?.quality||tracking} · Mesh and live scores stay in this browser. Looking near the lens is an estimate. Eyes count as closed when they lose 40% of this speaker's usual opening, as in the recording analysis.</small>
+    {available&&meshOn&&labelsOn&&<small className="lv-legend">On the video: <b className="lv-key open"/>the six eyelid points and the two lid gaps measured against the eye width
+      (amber when closed), <b className="lv-key axis"/>the direction the head points, <b className="lv-key gaze"/>an estimate of where the eyes look,
+      and <b className="lv-key active"/>brow or lip outlines whose score passes this recording's threshold. Movement scores come from the face model, not from distances.</small>}
     {!!face?.points&&<div className="dl-tiles">
       <div><small>Gaze estimate</small><strong>{face.gaze}</strong></div>
       <div><small>Turn / pitch / tilt</small><strong>{[face.yaw,face.pitch,face.roll].map(angle).join(' / ')}</strong></div>

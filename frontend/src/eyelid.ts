@@ -7,7 +7,7 @@
 export const CLOSED=.40,REOPEN=.30,USUAL_SEC=10,MIN_SAMPLES=10
 const MAX_ROWS=20000
 // Face-mesh indices per eye (person's left, then right): two corners, then two upper and two lower lid points.
-const EYELIDS=[[362,263,385,387,380,373],[33,133,160,158,144,153]] as const
+export const EYELIDS=[[362,263,385,387,380,373],[33,133,160,158,144,153]] as const
 type Point={x:number;y:number}
 export type Eyelid={closure:number;closed:boolean}
 

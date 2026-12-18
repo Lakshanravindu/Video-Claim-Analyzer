@@ -51,3 +51,7 @@
 .lv-lane:nth-child(3n) button{background:#209a88}
 .lv-lane button:hover,.lv-lane button:focus-visible{background:#172e75;z-index:1}
 .lv-lane>div>span{position:absolute;width:2px;top:-2px;bottom:-2px;background:#182338;pointer-events:none}
+.lv-toggles{display:flex;flex-wrap:wrap;gap:4px 18px}
+.lv-legend{display:block;margin-top:6px;line-height:1.7}
+.lv-key{display:inline-block;width:14px;height:4px;border-radius:2px;margin:0 5px 2px 2px;vertical-align:middle}
+.lv-key.open{background:#22c55e}.lv-key.axis{background:#22d3ee}.lv-key.gaze{background:#eab308}.lv-key.active{background:#f59e0b}

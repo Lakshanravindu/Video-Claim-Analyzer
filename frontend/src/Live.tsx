@@ -7,6 +7,7 @@ import type {Report} from './api'
 import {time} from './Interview'
 import {evidenceAt,type Assessment} from './assessment'
 import type {PoliticalState} from './report'
+import {EyelidTracker,eyelidOpening,type Eyelid} from './eyelid'
 import './live.css'
 
 /**
@@ -15,7 +16,9 @@ import './live.css'
  * Only observable signals are shown: nothing here indicates honesty, stress or emotion.
  */
 export type LiveFace={faces:number;yaw:number|null;pitch:number|null;roll:number|null
-  gaze:string;quality:string;shapes:Record<string,number>;points:number}
+  gaze:string;quality:string;shapes:Record<string,number>;points:number
+  /** Share of the usual eye opening lost (0–1) and the closed state, or null while the usual opening is learned. */
+  eyelid:Eyelid|null}
 type Span={start_sec:number;end_sec:number}
 type Win=Span&{value:number|null;coverage:number}
 
@@ -35,9 +38,10 @@ function yawOf(data:number[]|undefined){
   return Math.asin(Math.max(-1,Math.min(1,-r20)))*180/Math.PI
 }
 
-function faceData(result:ReturnType<FaceLandmarker['detectForVideo']>,video:HTMLVideoElement,light:CanvasRenderingContext2D|null):LiveFace{
+function faceData(result:ReturnType<FaceLandmarker['detectForVideo']>,video:HTMLVideoElement,light:CanvasRenderingContext2D|null,
+  lids?:(eyes:[number,number])=>Eyelid|null):LiveFace{
   const faces=result.faceLandmarks.length
-  const empty={faces,yaw:null,pitch:null,roll:null,gaze:'Unavailable',quality:faces?'Multiple faces':'No face',shapes:{},points:0}
+  const empty={faces,yaw:null,pitch:null,roll:null,gaze:'Unavailable',quality:faces?'Multiple faces':'No face',shapes:{},points:0,eyelid:null}
   if(faces!==1)return empty
   const points=result.faceLandmarks[0],xs=points.map(p=>p.x),ys=points.map(p=>p.y)
   const size=Math.max(...xs)-Math.min(...xs)
@@ -65,11 +69,13 @@ function faceData(result:ReturnType<FaceLandmarker['detectForVideo']>,video:HTML
     ['Up',avg('eyeLookUpLeft','eyeLookUpRight')],['Down',avg('eyeLookDownLeft','eyeLookDownRight')],
     ['Speaker left',avg('eyeLookOutLeft','eyeLookInRight')],['Speaker right',avg('eyeLookOutRight','eyeLookInLeft')]]
   const [direction,strength]=dirs.sort((a,b)=>b[1]-a[1])[0]
+  const eyes=eyelidOpening(points,video.videoWidth,video.videoHeight)
+  const lid=eyes&&lids?lids(eyes):null
   const gaze=yaw==null||pitch==null||!Number.isFinite(strength)?'Unavailable':
-    Math.min(shapes.eyeBlinkLeft,shapes.eyeBlinkRight)>55?'Eyes closed':
+    lid?.closed?'Eyes closed':
     Math.abs(yaw)>25||Math.abs(pitch)>25?'Head turned':strength>=45?direction:
     Math.abs(yaw)<=15&&Math.abs(pitch)<=15?'Near camera':'Off axis'
-  return {faces,yaw,pitch,roll,gaze,quality,shapes,points:points.length}
+  return {faces,yaw,pitch,roll,gaze,quality,shapes,points:points.length,eyelid:lid}
 }
 
 const OVAL=FaceLandmarker.FACE_LANDMARKS_FACE_OVAL
@@ -92,7 +98,8 @@ export function FaceOverlay({video,enabled,onFace,onStatus}:{video:RefObject<HTM
     sample.width=sample.height=12
     const light=sample.getContext('2d',{willReadFrequently:true})
     let multiAt=-Infinity
-    const invalidate=()=>{last=-1;lastReport=-Infinity;multiAt=-Infinity}
+    const eyelids=new EyelidTracker()
+    const invalidate=()=>{last=-1;lastReport=-Infinity;multiAt=-Infinity;eyelids.release()}
     const v0=video.current
     const resize=new ResizeObserver(invalidate)
     if(v0){resize.observe(v0);v0.addEventListener('seeking',invalidate)}
@@ -120,8 +127,10 @@ export function FaceOverlay({video,enabled,onFace,onStatus}:{video:RefObject<HTM
       interval=Math.min(200,Math.max(50,(performance.now()-now)*2))
       const faces=result.faceLandmarks
       if(faces.length>1)multiAt=v.currentTime
-      const reading=faceData(result,v,light)
-      const rechecking=reading.faces===1&&v.currentTime-multiAt<=1
+      const t=v.currentTime
+      const rechecking=faces.length===1&&t-multiAt<=1
+      // Eye openings are only learned from a single, usable face.
+      const reading=faceData(result,v,light,rechecking?undefined:eyes=>eyelids.update(t,eyes))
       faces.forEach((points,i)=>{
         const px=(p:{x:number;y:number})=>[ox+p.x*w,oy+p.y*h] as const
         const lines=(set:{start:number;end:number}[],style:string,width:number)=>{
@@ -150,7 +159,7 @@ export function FaceOverlay({video,enabled,onFace,onStatus}:{video:RefObject<HTM
       if(now-lastReport>=160||v.paused){
         lastReport=now
         onFace(rechecking?
-          {...reading,points:0,quality:'Rechecking',shapes:{},yaw:null,pitch:null,roll:null,gaze:'Unavailable'}:reading)
+          {...reading,points:0,quality:'Rechecking',shapes:{},yaw:null,pitch:null,roll:null,gaze:'Unavailable',eyelid:null}:reading)
       }
     }
     frame=requestAnimationFrame(draw)
@@ -233,12 +242,13 @@ export function FaceDetails({face,tracking,meshOn,setMeshOn,available,status,mov
   return <>
     <div className="bar"><h2>Live face analysis</h2>
       {available&&<label className="pc-check"><input type="checkbox" checked={meshOn} onChange={e=>setMeshOn(e.target.checked)}/>Track and draw face mesh</label>}</div>
-    <small>{status||face?.quality||tracking} · Mesh and live scores stay in this browser. Looking near the lens is an estimate.</small>
+    <small>{status||face?.quality||tracking} · Mesh and live scores stay in this browser. Looking near the lens is an estimate. Eyes count as closed when they lose 40% of this speaker's usual opening, as in the recording analysis.</small>
     {!!face?.points&&<div className="dl-tiles">
       <div><small>Gaze estimate</small><strong>{face.gaze}</strong></div>
       <div><small>Turn / pitch / tilt</small><strong>{[face.yaw,face.pitch,face.roll].map(angle).join(' / ')}</strong></div>
       <div><small>Mouth</small><strong>{mouth(face)}</strong></div>
-      <div><small>Landmarks</small><strong>{face.points}</strong></div>
+      <div><small>Eyelids</small><strong>{face.eyelid==null?'Learning':face.eyelid.closed?'Closed':'Open'}</strong>
+        <small>{face.eyelid==null?'Needs a few seconds of this face':Math.round(face.eyelid.closure*100)+'% of usual opening lost'}</small></div>
     </div>}
     {!!shapes.length&&<details><summary>All {shapes.length} live model scores</summary>
       <div className="lv-scores">{shapes.map(([k,v])=><div key={k}><span>{k.replace(/([A-Z])/g,' $1').replace('_','')}</span><meter value={v} max={100}/>{v}</div>)}</div>

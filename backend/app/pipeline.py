@@ -99,6 +99,37 @@ def summarize_faces(rows):
                "Angles are relative to the camera and come from a face model, not a calibrated sensor."])
 
 
+AWAY_SEC = 2.0           # looking away from the camera for at least this long is listed; provisional
+AWAY_GAP = 0.6           # unreadable samples (blinks, glitches) shorter than this do not end a look-away
+
+
+def facing_timeline(rows, duration):
+    """Per-second share of readable samples facing the camera, and spans of looking away."""
+    marks = [(r["t"], vision.camera_facing(r["face"])) for r in rows if r["face"].get("faces") == 1]
+    bins = [[0, 0] for _ in range(int(duration) + 1)]
+    for t, f in marks:
+        if f is not None and 0 <= t < len(bins):
+            bins[int(t)][0] += f
+            bins[int(t)][1] += 1
+    values = [round(a / n, 2) if n else None for a, n in bins]
+    spans, run = [], None
+    def close(run):
+        # A run is [first, last] times of samples facing away; each sample covers 1 / FPS.
+        if run and run[1] + 1 / FPS - run[0] >= AWAY_SEC:
+            spans.append(dict(start_sec=round(run[0], 2), end_sec=round(min(duration, run[1] + 1 / FPS), 2)))
+    for t, f in marks:
+        if f is False:
+            if run and t - run[1] > AWAY_GAP + 1 / FPS:
+                close(run)
+                run = None
+            run = [run[0] if run else t, t]
+        elif f is True:
+            close(run)
+            run = None
+    close(run)
+    return dict(step_sec=1.0, values=values), spans[:60]
+
+
 GESTURE_SPEED = 1.2      # shoulder widths per second; provisional
 NOD_DEGREES, NOD_RETURN = 8.0, 3.0
 
@@ -446,6 +477,7 @@ def measure(path, stats, segments, cancel, visual=True, language="auto", progres
             out["face"] = summarize_faces(frames)
             if out["face"]:
                 out["face"]["movement"] = moved
+                out["face"]["facing_series"], out["face"]["away_spans"] = facing_timeline(frames, duration)
         else:
             out["skipped"].append("Face, gaze and head measurements: MediaPipe Face Landmarker is not installed.")
         if stats.get("fps") and stats["fps"] < FPS:

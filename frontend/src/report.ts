@@ -57,7 +57,7 @@ function measure(metric:string,value:number|null|undefined,unit:string,duration:
 
 export function buildReport(o:{earlier?:T.ProfileSnapshot[];assessment?:Assessment;raw:Raw;mode:string;question:string;work?:Work;star:string[];political?:PoliticalState
   points:PointState[];responses:Response[];quotes:T.SpeakerQuote[];includeTranscript:boolean
-  checklist?:string[];plan?:PlanStep[];cross?:CrossItem[];visual?:VisualRecord[];reads?:number}):T.Report{
+  checklist?:string[];plan?:PlanStep[];cross?:CrossItem[];visual?:VisualRecord[];reads?:number;scorecard?:T.Scorecard}):T.Report{
   const {raw}=o
   const d=raw.delivery||undefined
   const duration=raw.duration_sec
@@ -134,7 +134,7 @@ export function buildReport(o:{earlier?:T.ProfileSnapshot[];assessment?:Assessme
     const preset=raw.profile.preset||'interview'
     const weights=(fb as {weights?:Record<string,number>}|undefined)?.weights||WEIGHTS
     const astraPlan=fb?(Array.isArray(fb.practice_plan)?fb.practice_plan:[fb.practice_plan]).filter(Boolean):[]
-    return {...common,mode:'practice',question:o.question,preset,
+    return {...common,mode:'practice',question:o.question,preset,scorecard:o.scorecard??null,
       star_checklist:(o.checklist||[]).filter(x=>o.star.includes(x)).slice(0,12),
       practice_plan:[...(o.plan||[]),...astraPlan.map(x=>({focus:'Coach suggestion',exercise:x,reason:'From Astra coaching on the selected excerpts.',source:'astra' as const}))].slice(0,8),
       coaching:fb?{question:o.question,preset:preset==='interview'?'interview-'+raw.profile.kind:preset,rubric_version:'1.0',

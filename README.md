@@ -31,6 +31,17 @@ No keys are needed for local checks. For search only, copy `backend/.env.example
 
 The speech setup downloads the multilingual Whisper base model once into the ignored project cache. For manual transcripts install `backend/requirements.txt` instead and skip model setup. English, Sinhala, mixed Sinhala-English and automatic recognition are available with the model. Check wording and numbers, especially for mixed-language speech. Run `.venv\Scripts\python.exe -m pytest -q backend/tests` for FFmpeg fixtures and mocked provider tests. Inputs are limited to playable MP4, MOV or WebM with audio, 200 MB and five minutes. Quiet intervals use a sound threshold and do not identify speakers. Recording requires camera and microphone permission.
 
+## Interview report card
+
+A practice upload opens on the **Report card**. The main tabs are Report card, Transcript, Self-review, Progress and Export. **Measurement details**, at the right of the tab bar, adds the measurement tabs: Speaking quality, Face, Voice, Body, Timeline, Answer coaching, Answer relevance, Language check and Technical details.
+
+- **AI scores** (Standard or Advanced). Select **Check the cost**, approve, then **Score my answer**. Astra receives the transcript and measurements only: per segment pace, filler words, repeats, long pauses, possibly unclear words, eye contact share, look-away seconds, gestures, posture shifts and nods. Your video, audio and face data are never sent ([backend/app/scorecard.py](backend/app/scorecard.py)).
+  - **Scoring.** Astra scores every transcript segment from 0 to 100 for eye contact, body language, voice and fluency, and answer content. A score is left empty where a segment has no evidence. Each category score is the duration-weighted mean of its segment scores. The overall score is the mean of at least two category scores.
+  - **Notes.** Each **Fix these** or **Keep doing** note must cite a local measurement event or an exact quote. Its time comes from that event, so the replay button always opens a real moment. Notes that fail this check are dropped, and the card says how many.
+  - **Without AI.** Free mode, a missing key or a failed request shows the measurements without scores.
+- **Live coach.** While the video plays, the panel beside it shows the score so far, meaning the scores of the segments already played, as a ring, a line graph and four category bars. Moments to fix or keep appear as they happen. Without AI scores it shows eye contact, pace, fillers and look-aways so far.
+- **Measurements.** *Eye contact* is the share of readable time facing the camera, which is approximate. *Looked away* lists periods of 2 s or longer away from the camera. Blinks shorter than 0.6 s do not split a period. *Possibly unclear words* are words the recognizer gave less than 40% confidence, leaving out fillers and common short words. They are a hint to replay, not a pronunciation verdict.
+
 ## Speaking practice and costs
 
 1. Choose a **Practice type**: job interview, business presentation, public speaking, academic presentation, news report, casual conversation, debate or product pitch. Each preset has its own audience, prompts, self-review checklist and rubric weights (rubric 1.0). A pitch is checked for a clear request and a debate for an answer to the opposing argument. For interviews, customize the role, level and question type, choose a local question or enter your own. Record or upload an answer. Local recognition, replay, WPM and the self-review checklist (STAR for behavioral interviews) work without OpenAI.

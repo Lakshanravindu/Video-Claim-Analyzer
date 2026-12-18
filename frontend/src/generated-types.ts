@@ -7,6 +7,30 @@ export type AnswerPoint = {
   coverage: "answered" | "partial" | "unaddressed" | "unclear"
   explanation: string
 }
+export type CardItem = {
+  start_sec: number
+  end_sec: number
+  category: "eye_contact" | "body_language" | "voice" | "content"
+  kind: string
+  label: string
+  text: string
+  note: string
+  tip: string
+}
+export type CardScore = {
+  key: "eye_contact" | "body_language" | "voice" | "content"
+  score: number | null
+  summary: string
+}
+export type CardSegment = {
+  start_sec: number
+  end_sec: number
+  segment: number
+  eye_contact: number | null
+  body_language: number | null
+  voice: number | null
+  content: number | null
+}
 export type Claim = {
   id: string
   occurrences: Span[]
@@ -157,6 +181,7 @@ export type PracticeReport = {
   limitations: string[]
   mode: "practice"
   coaching: Coaching | null
+  scorecard?: Scorecard | null
   question: string
   star_checklist?: string[]
   preset?: string | null
@@ -188,6 +213,14 @@ export type Rating = {
   rating: number | null
   reason: string
   examples: Span[]
+}
+export type Scorecard = {
+  overall: number | null
+  categories: CardScore[]
+  segments: CardSegment[]
+  good: CardItem[]
+  fix: CardItem[]
+  dropped: number
 }
 export type Segment = {
   start_sec: number

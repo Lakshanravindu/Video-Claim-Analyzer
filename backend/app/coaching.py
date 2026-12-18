@@ -202,7 +202,7 @@ class Ledger:
         return self.quote(request, body.limit_cents, "feedback",
                           lambda raw: grounded(raw, rows, points, weights_for(profile), profile.get("preset") or "interview"))
 
-    def quote(self, request, limit_cents, stage, validate, media_chars=0, media_tokens=0):
+    def quote(self, request, limit_cents, stage, validate, media_chars=0, media_tokens=0, expected_output=1100):
         if self.running:
             raise HTTPException(409, "An analysis request is in progress.")
         encoded = json.dumps(request, ensure_ascii=False, sort_keys=True).encode()
@@ -216,7 +216,7 @@ class Ledger:
         cached = digest in self.cache
         limit = min(limit_cents, MAX_CENTS)*UNIT//100
         reserve = 0 if cached else input_bound*100 + request["max_output_tokens"]*400
-        estimate = 0 if cached else min(reserve, (text//3)*80 + (media_tokens//2)*80 + 1100*400)
+        estimate = 0 if cached else min(reserve, (text//3)*80 + (media_tokens//2)*80 + expected_output*400)
         allowed = cached or (not self.held and self.attempts < self.max_calls
                              and self.spent+reserve <= limit)
         ref = secrets.token_urlsafe(20)

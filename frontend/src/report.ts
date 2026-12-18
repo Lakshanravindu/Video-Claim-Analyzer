@@ -1,3 +1,5 @@
+import {makeProfile} from './profile'
+import type {Assessment,StyleRating} from './assessment'
 import type * as T from './generated-types'
 import type {CrossItem,VisualRecord} from './Advanced'
 import {SCHEMA_VERSION} from './generated-types'
@@ -8,7 +10,7 @@ import type {PlanStep} from './presets'
 export type Turn={index:number;text:string;role:string;start_sec:number;end_sec:number}
 export type PoliticalState={
   metadata:{speaker:string;event:string;jurisdiction:string}
-  claims:any[];comparisons:any[];arithmetic:any[];confirmed:boolean;turns:Turn[]
+  ratings?:StyleRating[];claims:any[];comparisons:any[];arithmetic:any[];confirmed:boolean;turns:Turn[]
   answers:{question:number;response:number;coverage:string;explanation:string}[]
   receipts:unknown[];spent_usd:number
 }
@@ -23,12 +25,14 @@ const span=(s:{start_sec:number;end_sec:number}):T.Span=>({start_sec:s.start_sec
 
 export const METHODOLOGY=[
   'Transcription runs locally with faster-whisper. Reviewed text is kept separately from the original recognition.',
+  'Visual measurements describe the frame. Speaker labels apply to the transcript only. A person in the picture may not be the speaker.',
   'Delivery measurements compare each signal with the same recording only, in 15-second windows with a 5-second stride.',
   'Stated arithmetic is recalculated in code from the spoken figures. It does not verify the underlying amounts.',
   'Verdicts require a verbatim quote from a retrieved page passage. Search snippets are never used as evidence.',
   'Question coverage cites answer spans. Coverage is not accuracy and does not explain omissions.']
 export const LIMITATIONS=[
   'Delivery signals have many explanations. They do not indicate stress, fear, honesty or confidence.',
+  'Visibility and coverage state how much data was measured. They are not accuracy percentages. Facial scores are model outputs, not muscle measurements.',
   'Change thresholds are provisional and not yet calibrated on annotated clips.',
   'Camera-facing time is approximate. Blink counts are disabled until validated.',
   'Gesture, posture and nod counts describe movement only. They are never scored and do not show meaning or emotion.',
@@ -51,7 +55,7 @@ function measure(metric:string,value:number|null|undefined,unit:string,duration:
   return {start_sec:0,end_sec:duration,metric,value:ok?value:null,unit,baseline:null,coverage:ok?coverage:0,warnings:ok?warnings:['Unavailable',...warnings]}
 }
 
-export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;star:string[];political?:PoliticalState
+export function buildReport(o:{earlier?:T.ProfileSnapshot[];assessment?:Assessment;raw:Raw;mode:string;question:string;work?:Work;star:string[];political?:PoliticalState
   points:PointState[];responses:Response[];quotes:T.SpeakerQuote[];includeTranscript:boolean
   checklist?:string[];plan?:PlanStep[];cross?:CrossItem[];visual?:VisualRecord[];reads?:number}):T.Report{
   const {raw}=o
@@ -82,15 +86,28 @@ export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;st
     measure('pitch_variation_st',v.pitch_variation_st,'semitones',duration),
     measure('speech_level_db',v.speech_level_db,'dBFS',duration),
     measure('face_visible',f?.visible_fraction,'fraction',duration),
-    measure('camera_facing',f?.camera_facing_fraction,'fraction',duration,['Approximate'],f?.visible_fraction??0),
-    measure('head_yaw_median',f?.yaw_median,'degrees',duration,['Approximate'],f?.visible_fraction??0),
-    ...(f?[measure('nod_like_movements',f.nods,'count',duration,['Descriptive only'],f.visible_fraction??0)]:[]),
+    measure('camera_facing',f?.camera_facing_fraction,'fraction',duration,['Approximate'],f?.sampled&&f.gaze_samples!=null?f.gaze_samples/f.sampled:f?.visible_fraction??0),
+    ...(f?[measure('usable_face',f.usable_fraction,'fraction',duration,['Single face with sufficient size and light, outside the group cooldown']),
+      measure('multiple_faces',f.multiple_faces_fraction,'fraction',duration),
+      measure('head_pitch_median',f.pitch_median,'degrees',duration,['Approximate'],f.usable_fraction??0),
+      measure('head_turn_rate',f.head_movement_deg_s,'degrees/s',duration,['Median'],f.usable_fraction??0)]:[]),
+    measure('head_yaw_median',f?.yaw_median,'degrees',duration,['Approximate'],f?.usable_fraction??f?.visible_fraction??0),
+    ...(f?[measure('nod_like_movements',f.nods,'count',duration,['Descriptive only'],f.usable_fraction??f.visible_fraction??0)]:[]),
     ...(b?[measure('upper_body_visible',b.upper_body_visible_fraction,'fraction',duration),
+      measure('hands_visible',b.hands_visible_fraction,'fraction',duration,['Of shoulder samples'],b.upper_body_visible_fraction??0),
+      measure('shoulder_movement',b.shoulder_movement_sw_s,'widths/s',duration,['Median'],b.upper_body_visible_fraction??0),
       measure('gestures_per_min',b.gestures_per_min,'per minute while hands visible',duration,['Descriptive only','Provisional threshold'],b.hands_visible_fraction??0),
       measure('posture_shifts',b.posture_shifts,'count',duration,['Descriptive only'],b.upper_body_visible_fraction??0)]:[]),
   ]:[]
+  const style=o.assessment
+  if(style?.score!=null&&style.kind!=='coaching'){
+    metrics.push(measure('professional_delivery_'+style.kind,style.score,'points / 100',duration,
+      [style.scope,style.kind==='timing'?'Timing only. Provisional estimate.':'Quote-grounded language review with measured timing where available.',
+        'Rubric weight used '+style.coverage+'%','Word timing and disfluencies may be approximate.']))
+    for(const p of style.parts)if(p.value!=null)metrics.push(measure('delivery_'+p.key,p.value,'points / 100',duration,['Weight '+p.weight+'%']))
+  }
   const changes:T.Measure[]=(d?.changes||[]).map(c=>({...span(c),metric:c.metric,value:c.value,unit:c.unit,
-    baseline:c.baseline,coverage:c.coverage,warnings:[`${c.direction} than the clip median`,...c.warnings]}))
+    baseline:c.baseline,coverage:c.coverage,warnings:[`${c.direction} than the shot median`,...c.warnings]}))
   const advanced=raw.tier==='advanced'
   const skipped=[...(d?.skipped||[]),advanced?(o.reads?'':'Audio/video cross-check: no excerpt was approved, so no media was sent.'):
     'Audio/video cross-check and Astra frame reading need the Advanced mode. Manual replay and visual checks remain available.'].filter(Boolean)
@@ -98,9 +115,12 @@ export function buildReport(o:{raw:Raw;mode:string;question:string;work?:Work;st
   const cross:T.CrossCheck[]=(o.cross||[]).map(c=>({start_sec:c.start_sec,end_sec:c.end_sec,tracks:c.tracks,original:c.original,
     suggested:c.suggested,reason:`${c.reason} (read from ${source[c.source]}; Astra proposal)`.slice(0,2000),review:c.review}))
   const visual:T.VisualCheck[]=(o.visual||[]).map(({explanation:_,...v})=>v)
-  const common={schema_version:SCHEMA_VERSION as '1.1',measurement_version:d?.measurement_version||'none',
-    generated_at:new Date().toISOString(),duration_sec:duration,tier:raw.tier as T.Report['tier'],
-    answer_points:answerPoints(o.points,o.responses),cross_checks:cross,visual_checks:visual,skipped_checks:skipped,
+  const generated_at=new Date().toISOString()
+  const answer_points=answerPoints(o.points,o.responses)
+  const profile=o.assessment?makeProfile(raw,o.assessment,o.political,answer_points,o.earlier||[],generated_at):null
+  const common={profile,schema_version:SCHEMA_VERSION as '1.1',measurement_version:d?.measurement_version||'none',
+    generated_at,duration_sec:duration,tier:raw.tier as T.Report['tier'],
+    answer_points,cross_checks:cross,visual_checks:visual,skipped_checks:skipped,
     languages:spoken==='mixed'?['si','en']:[spoken],transcript,transcript_omitted:!o.includeTranscript,
     warnings:[raw.warning,...(d?.warnings||[]),o.mode==='practice'?o.work?.stale:''].filter(Boolean) as string[],quality,metrics,changes,
     methodology:METHODOLOGY,limitations:LIMITATIONS}

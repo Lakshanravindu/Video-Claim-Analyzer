@@ -1,4 +1,5 @@
 import type * as T from './generated-types'
+import {comparable} from './profile'
 
 /**
  * PDF export (section 8). The validated report is laid out as a print document and the browser
@@ -17,7 +18,7 @@ const list=(items:string[])=>items.length?'<ul>'+items.map(x=>`<li>${x}</li>`).j
 const section=(title:string,body:string)=>`<section><h2>${esc(title)}</h2>${body}</section>`
 
 const STYLE=`
-@page{size:A4;margin:16mm 15mm}
+@page{size:A4;margin:16mm 15mm;@bottom-left{content:"SpeakLens   /   Recording review";font:9pt Arial;color:#63708a}@bottom-right{content:counter(page) "  /  " counter(pages);font:9pt Arial;color:#63708a}}
 *{box-sizing:border-box}
 body{font:10.5pt/1.5 "Segoe UI","Noto Sans Sinhala","Nirmala UI","Iskoola Pota",Arial,sans-serif;color:#182338;margin:0}
 :lang(si){font-family:"Noto Sans Sinhala","Nirmala UI","Iskoola Pota",sans-serif;line-height:1.75}
@@ -25,18 +26,62 @@ h1{font-size:19pt;margin:0 0 2mm}h2{font-size:13pt;margin:7mm 0 2mm;border-botto
 h3{font-size:11pt;margin:4mm 0 1mm}p{margin:1mm 0 2mm}.muted,small{color:#63708a}
 table{width:100%;border-collapse:collapse;margin:2mm 0;font-size:9.5pt}th,td{text-align:left;padding:1.4mm 2mm;border-bottom:1px solid #e6ebf3;vertical-align:top}
 th{background:#f5f8ff}a{color:#335be7}blockquote{margin:2mm 0;padding:1mm 4mm;border-left:3px solid #335be7}
-section,tr,li,blockquote{break-inside:avoid}ul,ol{margin:1mm 0 2mm;padding-left:6mm}
+tr,li,blockquote,.snapshot,.summaryBlock{break-inside:avoid}h1,h2,h3,thead{break-after:avoid}ul,ol{margin:1mm 0 2mm;padding-left:6mm}
+body{overflow-wrap:anywhere;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+table{table-layout:fixed}th{color:#28467a}td,th{overflow-wrap:anywhere}
+.brand{font-weight:700;font-size:10pt;color:#335be7;letter-spacing:1.4pt;margin-bottom:3mm}
+.snapshot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-radius:3mm;background:#eff4ff;padding:3mm;gap:3mm;margin:4mm 0}
+.snapshot b{display:block;font-size:14pt;color:#204aab}
+.summaryBlock h2{margin-top:4mm}.profiledetail{break-before:page}
+.profiledetail h2:first-child{margin-top:0}.times td:first-child{width:17%;color:#244eb6}.times td:nth-child(2){width:26%}
+.transcript td:first-child{width:20%}.moves td:first-child,.moves th:first-child{width:24%}
+.measurements th:first-child{width:23%}.measurements th:nth-child(2){width:13%}.measurements th:nth-child(4){width:16%}
 .meta{display:flex;flex-wrap:wrap;gap:2mm 6mm;font-size:9.5pt;color:#63708a;margin-bottom:3mm}
 .note{background:#fff8e6;border:1px solid #f1dfb0;padding:2mm 3mm;border-radius:2mm;font-size:9.5pt}`
+
+function profileHtml(p:T.CommunicationProfile){
+  const s=p.snapshot
+  const near=(v:number|null)=>v==null?'—':Math.round(v*100)+'%'
+  const group=(label:string,items:string[])=>'<div class="summaryBlock">'+section(label,
+    items.length?list(items.map(text)):'<p class="muted">Insufficient evidence for this section.</p>')+'</div>'
+  const prior=p.earlier||[]
+  return `<p>${p.speaker?'<b>'+text(p.speaker)+'</b> · name supplied by reviewer · ':''}${text(s.scope)} · ${text(s.basis)} · ${s.rated_weight}% of rubric used</p>
+    <div class="snapshot">
+      <div><small>Delivery estimate</small><b>${s.score==null?'—':s.score+' / 100'}</b></div>
+      <div><small>Clip pace</small><b>${s.pace==null?'—':num(s.pace)+' wpm'}</b></div>
+      <div><small>Pauses / min</small><b>${s.pauses_min==null?'—':num(s.pauses_min)}</b></div>
+      <div><small>Near camera</small><b>${near(s.camera)}</b></div>
+    </div>
+    <p class="muted">Audio and visual observations cover the recording. A person on screen may not be the speaker. Near-camera time is an estimate. Coverage measures availability, not accuracy.</p>
+    ${group('What the recording shows',p.observations)}
+    ${group('Strengths',p.strengths)}
+    ${group('Review next',p.review)}
+    <div class="profiledetail">
+    ${section('Key moments',p.moments.length?
+      '<table class="times"><thead><tr><th>Time</th><th>Observation</th><th>What to review</th></tr></thead><tbody>'+
+      p.moments.map(m=>`<tr><td>${at(m)}</td><td>${text(m.label)}</td><td>${text(m.detail)}</td></tr>`).join('')+'</tbody></table>':
+      '<p>No reliable timestamps available.</p>')}
+    ${p.movements.length?section('Facial movement summary',
+      '<small>Model intensities range from 0 to 1. Speech and gap columns show means during timed words and between speech spans. Intervals use provisional thresholds. Eyelid closure intervals are not blink counts.</small>'+
+      '<table class="moves"><thead><tr><th>Movement</th><th>Median</th><th>Peak</th><th>Speech</th><th>Gap</th><th>Events</th><th>Seconds</th></tr></thead><tbody>'+
+      p.movements.map(m=>`<tr><td>${text(m.label)}</td>${[m.median,m.peak,m.speech,m.gap,m.count,m.active_sec].map(v=>'<td>'+(v==null?'—':Number(v.toFixed(3)))+'</td>').join('')}</tr>`).join('')+'</tbody></table>'):''}
+    ${prior.length?section('Recording comparison',
+      '<small>Speaker identity is not verified. A dash indicates a missing or incompatible score. Compare similar prompts and conditions.</small>'+
+      '<table><thead><tr><th>Report date</th><th>Language</th><th>WPM</th><th>Pauses/min</th><th>Near camera</th><th>Score</th></tr></thead><tbody>'+
+      [...prior,s].map(r=>`<tr><td>${r===s?'Current':esc(r.generated_at.slice(0,10))}</td><td>${esc(r.language)}</td><td>${num(r.pace)}</td><td>${num(r.pauses_min)}</td><td>${near(r.camera)}</td><td>${comparable(s,r)&&r.score!=null?r.score:'—'}</td></tr>`).join('')+'</tbody></table>'):''}
+    </div>`
+}
 
 export function reportHtml(r:T.Report,opts:{presetName?:string}={}):string{
   const practice=r.mode==='practice'
   const out:string[]=[]
-  const title=practice?'Practice report':'Statement review report'
-  out.push(`<h1>${title}</h1><div class="meta"><span>Generated ${esc(r.generated_at)}</span><span>Schema ${esc(r.schema_version)}</span>
+  const title=r.profile?'Behavioral &amp; communication profile':practice?'Practice report':'Statement review report'
+  out.push('<div class="brand">SPEAKLENS &nbsp; / &nbsp; '+(practice?'PRACTICE':'STATEMENT REVIEW')+'</div>')
+  out.push(`<h1>${title}</h1><div class="meta"><span>Generated ${esc(r.generated_at.slice(0,16).replace('T',' '))} UTC</span><span>Schema ${esc(r.schema_version)}</span>
     <span>Measurements ${esc(r.measurement_version)}</span><span>Tier ${esc(r.tier)}</span><span>Duration ${clock(r.duration_sec)}</span>
     <span>Languages ${esc(r.languages.join(', '))}</span>${practice&&opts.presetName?`<span>${esc(opts.presetName)}</span>`:''}</div>`)
   out.push('<p class="note">Delivery measurements describe observable signals only. They do not show stress, fear, honesty or confidence'+(practice?'.':', and never affect claim verdicts.')+'</p>')
+  if(r.profile)out.push(profileHtml(r.profile))
   if(r.mode==='practice'){
     out.push(section('Prompt',`<blockquote>${text(r.question)||'No prompt entered'}</blockquote>`))
     const c=r.coaching
@@ -67,7 +112,7 @@ export function reportHtml(r:T.Report,opts:{presetName?:string}={}):string{
         return `${u?`<a href="${esc(u)}">${text(s.title)}</a>`:text(s.title)} · ${esc(s.publisher)} · ${esc(s.published||'undated')} · retrieved ${esc(s.retrieved_at)} · ${esc(s.stance)}<br><small>“${text(s.preview)}” · ${esc(s.locator)}${s.limitations.length?' · '+s.limitations.map(text).join('; '):''}</small>`})):''}`).join(''):'<p class="muted">No claims recorded.</p>'))
     if(r.comparisons.length)out.push(section('Consistency',list(r.comparisons.map(c=>`<b>${esc((c.category||'unresolved').replaceAll('_',' '))}</b> · ${text(c.explanation)}<br><small>${text(c.first)} ↔ ${text(c.second)}</small>`))))
     out.push(section("Speaker's own words",r.speaker_quotes.length?list(r.speaker_quotes.map(q=>`${at(q)} · “${text(q.original)}”${q.translation?` <small>(${text(q.translation.text)})</small>`:''}<br><small>${text(q.context)}${q.event_time?' · refers to '+text(q.event_time):''}</small>`)):
-      '<p>No direct statement about feelings found in this clip.</p>'))
+      '<p>No speaker quotations were recorded for this section.</p>'))
   }
   if(r.cross_checks.length)out.push(section('Audio and video cross-check',`<table><thead><tr><th>Interval</th><th>Original recognition</th><th>Suggested</th><th>Review</th><th>Reason</th></tr></thead><tbody>${
     r.cross_checks.map(c=>`<tr><td>${at(c)}<br><small>${esc(c.tracks.join(', '))}</small></td><td>${text(c.original)}</td><td>${text(c.suggested)}</td><td>${esc(c.review)}</td><td>${text(c.reason)}</td></tr>`).join('')}</tbody></table>
@@ -75,11 +120,11 @@ export function reportHtml(r:T.Report,opts:{presetName?:string}={}):string{
   if(r.visual_checks.length)out.push(section('Visual claim checks',`<table><thead><tr><th>Claim</th><th>Frame</th><th>Values</th><th>Units · period</th><th>Calculation</th><th>Result</th></tr></thead><tbody>${
     r.visual_checks.map(v=>`<tr><td>${esc(v.claim_id)}</td><td>${clock(v.frame_sec)}</td><td>${text(v.values.join(', '))}<br><small>${text(v.labels.join(', '))}</small></td><td>${text(v.units)} · ${text(v.period)}</td><td>${text(v.calculation)}</td><td>${esc(v.match)}</td></tr>`).join('')}</tbody></table>
     <small>Compares the statement with the slide only. The slide itself may be wrong. Separate from the claim's verdict.</small>`))
-  out.push(section('Measurements',`<table><thead><tr><th>Measure</th><th>Value</th><th>Unit</th><th>Coverage</th><th>Notes</th></tr></thead><tbody>${
-    r.metrics.map(m=>`<tr><td>${esc(m.metric.replaceAll('_',' '))}</td><td>${num(m.value)}</td><td>${esc(m.unit)}</td><td>${Math.round(m.coverage*100)}%</td><td>${esc(m.warnings.join('; '))}</td></tr>`).join('')}</tbody></table>`))
-  if(r.quality.length)out.push(section('Recording quality',`<table><tbody>${r.quality.map(q=>`<tr><td>${esc(q.metric.replace('quality.',''))}</td><td>${num(q.value)} ${esc(q.unit)}</td><td>${esc(q.warnings.filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table>`))
-  if(r.changes.length)out.push(section('Change markers',list(r.changes.map(c=>`${at(c)} · ${esc(c.metric.replaceAll('_',' '))}: ${num(c.value)} vs clip median ${num(c.baseline)} ${esc(c.unit)} · coverage ${Math.round(c.coverage*100)}%`))+'<small>Provisional thresholds. A coincident change never explains a statement\'s accuracy.</small>'))
-  if(r.transcript.length)out.push(section('Transcript',`<table><tbody>${r.transcript.map(s=>`<tr><td>${at(s)}</td><td>${s.speaker?esc(s.speaker)+': ':''}${text(s.reviewed)}${s.reviewed!==s.original?`<br><small>Original recognition: ${text(s.original)}</small>`:''}</td></tr>`).join('')}</tbody></table>`))
+  out.push(section('Measurements',`<table class="measurements"><thead><tr><th>Measure</th><th>Value</th><th>Unit</th><th>Coverage</th><th>Notes</th></tr></thead><tbody>${
+    r.metrics.map(m=>`<tr><td>${esc(m.metric==='delivery_delivery'?'delivery continuity':m.metric.replaceAll('_',' '))}</td><td>${num(m.value)}</td><td>${esc(m.unit)}</td><td>${Math.round(m.coverage*100)}%</td><td>${esc(m.warnings.join('; '))}</td></tr>`).join('')}</tbody></table>`))
+  if(r.quality.length)out.push(section('Recording quality',`<table><tbody>${r.quality.map(q=>`<tr><td>${esc(q.metric.replace('quality.','').replaceAll('_',' '))}</td><td>${num(q.value)} ${esc(q.unit)}</td><td>${esc(q.warnings.filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table>`))
+  if(r.changes.length)out.push(section('Change markers',list(r.changes.map(c=>`${at(c)} · ${esc(c.metric.replaceAll('_',' '))}: ${num(c.value)} vs shot median ${num(c.baseline)} ${esc(c.unit)} · coverage ${Math.round(c.coverage*100)}%`))+'<small>Provisional thresholds. A coincident change never explains a statement\'s accuracy.</small>'))
+  if(r.transcript.length)out.push(section('Transcript',`<table class="transcript"><tbody>${r.transcript.map(s=>`<tr><td>${at(s)}</td><td>${s.speaker?esc(s.speaker)+': ':''}${text(s.reviewed)}${s.reviewed!==s.original?`<br><small>Original recognition: ${text(s.original)}</small>`:''}</td></tr>`).join('')}</tbody></table>`))
   else if(r.transcript_omitted)out.push(section('Transcript','<p class="muted">Omitted at export.</p>'))
   out.push(section('Methodology',list(r.methodology.map(text))))
   out.push(section('Limitations',list([...r.limitations,...r.warnings,...r.skipped_checks.map(x=>'Skipped · '+x)].map(text))))

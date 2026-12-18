@@ -196,7 +196,49 @@ class SpeakerQuote(Span):
     translation: Translation | None = None
 
 
+class ProfileMoment(Span):
+    label: Short
+    detail: Short
+
+
+class MovementSummary(Model):
+    label: Short
+    median: Number = Field(ge=0, le=1)
+    peak: Number = Field(ge=0, le=1)
+    count: int = Field(ge=0)
+    active_sec: Number = Field(ge=0)
+    speech: Number | None = Field(ge=0, le=1)
+    gap: Number | None = Field(ge=0, le=1)
+
+
+class ProfileSnapshot(Model):
+    mode: Literal["political", "practice"]
+    generated_at: Short
+    version: Short
+    language: Short
+    duration: Number = Field(gt=0, le=3600)
+    pace: Number | None = Field(ge=0)
+    camera: Number | None = Field(ge=0, le=1)
+    pauses_min: Number | None = Field(ge=0)
+    score: Number | None = Field(ge=0, le=100)
+    basis: Short
+    scope: Short
+    rated_weight: int = Field(ge=0, le=100)
+
+
+class CommunicationProfile(Model):
+    speaker: Short
+    snapshot: ProfileSnapshot
+    observations: list[Short] = Field(max_length=12)
+    strengths: list[Short] = Field(max_length=6)
+    review: list[Short] = Field(max_length=8)
+    moments: list[ProfileMoment] = Field(max_length=12)
+    movements: list[MovementSummary] = Field(max_length=20)
+    earlier: list[ProfileSnapshot] = Field(max_length=5, default_factory=list)
+
+
 class Base(Model):
+    profile: CommunicationProfile | None = None
     schema_version: Literal["1.1"]
     measurement_version: Short
     generated_at: Short
@@ -218,6 +260,13 @@ class Base(Model):
 
     @model_validator(mode="after")
     def within(self):
+        if self.profile:
+            snap = self.profile.snapshot
+            if (snap.mode != self.mode or snap.duration != self.duration_sec or
+                    snap.version != self.measurement_version or snap.generated_at != self.generated_at):
+                raise ValueError("Profile does not match the recording.")
+            if any(m.active_sec > self.duration_sec + .5 or m.peak < m.median for m in self.profile.movements):
+                raise ValueError("Invalid movement duration or peak.")
         limit = self.duration_sec + 0.5
         def walk(value):
             if isinstance(value, Span):

@@ -1,0 +1,30 @@
+.lv>button.qa-score strong{color:#294fc2;font-size:17px;font-variant-numeric:tabular-nums}
+.lv>button.qa-evidence strong,.qa-claim b{color:#52627e}
+[data-verdict=supported]{color:#08744e!important}
+[data-verdict=contradicted]{color:#b33939!important}
+[data-verdict=partially_supported],[data-verdict=outdated],[data-verdict=missing_context],[data-verdict=mixed]{color:#985100!important}
+.qa-heading,.qa-heading h2,.qa-grade,.qa-progress,.qa-parts article>div,.qa-claim button{display:flex;align-items:center;gap:10px}
+.qa-heading,.qa-parts article>div{justify-content:space-between;flex-wrap:wrap}
+.qa-heading svg,.qa-parts button,.qa-claim button{color:var(--blue)}
+.qa-grade{border-radius:12px;background:#f3f6ff;padding:18px 22px;margin:16px 0;gap:22px;flex-wrap:wrap}
+.qa-grade strong{color:#294fc2;font-size:32px;letter-spacing:-1px}
+.qa-grade strong small{font-size:17px;display:inline}
+.qa-grade small,.qa-claim small{color:#566583;display:block;margin-top:5px}
+.qa-parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:12px}
+.qa-parts article{border-radius:12px;border:1px solid var(--line);padding:16px;margin:0}
+.qa-parts p,.qa-claim p{margin:8px 0;font-size:14px}
+.qa-parts button{text-align:left;font-size:13px}
+.qa-progress{margin-top:10px;color:#294fc2}
+.qa-progress progress{flex:1;accent-color:var(--blue);height:10px}
+.qa-panel details{margin-top:16px}
+.qa-panel summary,.pc-drafts summary{cursor:pointer;color:var(--blue);font-weight:600}
+.qa-claim,.pc-draft{display:grid;grid-template-columns:minmax(140px,auto) 1fr auto;gap:16px;align-items:start;border-top:1px solid var(--line);padding:14px}
+.qa-claim.current,.pc-overlap,.pc-drafts{background:#f5f8ff;border-radius:10px}
+.qa-claim .pc-row{margin:6px 0;font-size:13px}
+.qa-claim .pc-row button,.pc-draft button{font-size:13px;color:var(--blue)}
+.pc-overlap,.pc-drafts{padding:12px;margin:12px 0}
+.pc-overlap{background:white}
+.pc-overlap small,.pc-draft small{display:block;margin:4px 0}
+.pc-draft{grid-template-columns:auto minmax(0,1fr) auto;padding:12px 0;margin-top:8px}
+@media(max-width:640px){.qa-claim,.pc-draft{grid-template-columns:1fr;gap:8px}.pc-draft button,.qa-claim button{justify-self:start}}
+@media(min-width:821px) and (max-width:990px){.lv>button.qa-score strong{font-size:14px}}

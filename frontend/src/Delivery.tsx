@@ -69,7 +69,7 @@ function Track({title,unit,points,duration,now,events,seek,digits=0}:{title:stri
   return <div className="dl-track" ref={ref}>
     <b>{title}</b>
     <svg width={width} height={H} style={{width,height:H}} role="img" aria-label={`${title}: ${values.length} measured points from ${label(Math.min(...values))} to ${label(Math.max(...values))}. Clip median ${base==null?'unavailable':label(base)}.`}
-      onPointerMove={move} onPointerLeave={()=>setHover(undefined)} onClick={()=>hover&&seek(hover.t)}>
+      onPointerMove={move} onPointerLeave={()=>setHover(undefined)} onClick={e=>seek(Math.max(0,Math.min(duration,(e.clientX-e.currentTarget.getBoundingClientRect().left-L)/(width-L-R)*duration)))}>
       {events.map((e,i)=><rect key={i} className="dl-band" x={x(e.start_sec)} y={T} width={Math.max(2,x(e.end_sec)-x(e.start_sec))} height={H-T-B}><title>{e.label} {e.direction} · {span(e)}</title></rect>)}
       {[lo+pad,hi-pad].map((v,i)=><g key={i}><line className="dl-grid" x1={L} x2={width-R} y1={y(v)} y2={y(v)}/><text className="dl-axis" x={L-6} y={y(v)+4} textAnchor="end">{num(v,digits)}</text></g>)}
       {ticks(duration).map(t=><text key={t} className="dl-axis" x={x(t)} y={H-6} textAnchor="middle">{time(t)}</text>)}
@@ -102,9 +102,9 @@ function Tiles({rows}:{rows:[string,string,string?][]}){
   return <div className="dl-tiles">{rows.map(([k,v,note])=><div key={k}><small>{k}</small><strong>{v}</strong>{note&&<small>{note}</small>}</div>)}</div>
 }
 
-export function DeliveryPanel({delivery:d,duration,now,seek,political}:{delivery:Delivery;duration:number;now:number;seek:(t:number)=>void;political:boolean}){
+export function DeliveryPanel({delivery:d,duration,now,seek,view,children}:{view:string;children?:React.ReactNode;delivery:Delivery;duration:number;now:number;seek:(t:number)=>void}){
   const [hidden,setHidden]=useState<Set<string>>(new Set())
-  if(d.error)return <section className="review delivery"><h2>Delivery</h2><p role="alert">{d.error}</p></section>
+  if(d.error)return <section className="review delivery">{children}<p role="alert">{d.error}</p></section>
   const s=d.speech||{},v=d.voice||{},f=d.face,b=d.body
   const events=(metric:string)=>d.changes.filter(c=>c.metric===metric)
   const step=d.series.step_sec||.5
@@ -119,9 +119,8 @@ export function DeliveryPanel({delivery:d,duration,now,seek,political}:{delivery
     ['Shoulder movement','widths/s',centers(d.windows.shoulder_movement),'shoulder_movement',2],
   ]
   return <section className="review delivery">
-    <h2>Delivery{political?' · separate from claim checks':''}</h2>
-    <p>Observable changes in speech, sound and picture. These signals have many explanations. They do not show stress, fear, honesty or confidence{political?', and they never affect claim verdicts':''}.</p>
-
+    {children}
+    {view==='technical'&&<>
     <h3>Recording quality</h3>
     <div className="dl-quality">{d.quality.map(q=>{const [word,Icon]=STATUS[q.status];return <div key={q.id} className={'dl-q '+q.status}>
       <div className="bar"><span><Icon/> <b>{q.label}</b></span><small>{word}{q.value!=null?' · '+num(q.value)+' '+q.unit:''}</small></div>
@@ -129,19 +128,26 @@ export function DeliveryPanel({delivery:d,duration,now,seek,political}:{delivery
       {!!q.spans.length&&<div className="dl-spans">{q.spans.slice(0,8).map((x,i)=><button key={i} onClick={()=>seek(x.start_sec)}><Play/>{span(x)}</button>)}</div>}
     </div>})}</div>
 
-    <h3>Timeline</h3>
+    </>}
+    {view==='delivery'&&<>
+    <h3>Behavioral timeline</h3>
+    <p>Compare 15-second windows with the median of the same shot. Five usable windows are required. Multiple speakers can affect these comparisons. These signals do not establish emotion, honesty or intent.</p>
     <small>Each chart compares the recording with itself. Shaded intervals are change markers. Gaps mean the measurement was unavailable, not zero. Click a chart to replay that moment.</small>
     {s.available&&<Lane duration={duration} now={now} pauses={s.pauses?.items||[]} fillers={s.fillers||[]} repeats={repeats} seek={seek}/>}
     {tracks.filter(([, , points])=>points.some(p=>p.v!=null)).map(([title,unit,points,metric,digits])=>
       <Track key={metric} {...{title,unit,points,duration,now,seek,digits}} events={events(metric)}/>)}
     {Object.entries(d.change_notes).length>0&&<small>{Array.from(new Set(Object.values(d.change_notes))).join(' ')}</small>}
-    <details><summary>Table view</summary>
+    {Object.entries(d.face?.movement?.signals||{}).map(([key,signal])=>d.windows[key]&&
+      <Track key={key} title={(signal as {label:string}).label} unit="score" points={centers(d.windows[key])} digits={2} {...{duration,now,seek}} events={events(key)}/>)}
+    <details><summary>Table view</summary><div className="lv-table">
       <table className="dl-table"><thead><tr><th>Window</th>{Object.keys(d.windows).map(k=><th key={k}>{k.replaceAll('_',' ')}</th>)}</tr></thead>
         <tbody>{(Object.values(d.windows)[0]||[]).map((w,i)=><tr key={i}><td><button onClick={()=>seek(w.start_sec)}>{span(w)}</button></td>
-          {Object.values(d.windows).map((rows,j)=><td key={j}>{rows[i]?.value==null?'—':num(rows[i].value,2)}{rows[i]&&rows[i].coverage<1?<small>coverage {pct(rows[i].coverage)}</small>:null}</td>)}</tr>)}</tbody></table>
+          {Object.values(d.windows).map((rows,j)=><td key={j}>{rows[i]?.value==null?'—':num(rows[i].value,2)}{rows[i]&&rows[i].coverage<1?<small>coverage {pct(rows[i].coverage)}</small>:null}</td>)}</tr>)}</tbody></table></div>
       {!Object.keys(d.windows).length&&<small>No 15-second windows. The clip is shorter than one window.</small>}
     </details>
 
+    </>}
+    {view==='voice'&&<>
     <h3>Voice and speech</h3>
     {s.available?<Tiles rows={[
       ['Pace',num(s.wpm,0)+' words/min','Elapsed time incl. pauses'],
@@ -163,9 +169,12 @@ export function DeliveryPanel({delivery:d,duration,now,seek,political}:{delivery
       ['Voiced time',num(v.voiced_sec)+' s'],
     ]}/>:<p>{v.reason}</p>}
 
+    </>}
+    {view==='face'&&<>
     <h3>Face and head</h3>
     {f?<><Tiles rows={[
       ['Face visible',pct(f.visible_fraction),`${f.valid} of ${f.sampled} frames at ${f.sample_fps} fps`],
+      ['Usable face samples',pct(f.usable_fraction),'Excludes low light, tiny faces and recent groups'],
       ['Camera-facing time',pct(f.camera_facing_fraction),'Approximate'],
       ['Head yaw / pitch',f.yaw_median==null?'Unavailable':num(f.yaw_median,0)+'° / '+num(f.pitch_median,0)+'°','Median'],
       ['Head movement',f.head_movement_deg_s==null?'Unavailable':num(f.head_movement_deg_s)+' °/s','Median turning speed'],
@@ -177,6 +186,8 @@ export function DeliveryPanel({delivery:d,duration,now,seek,political}:{delivery
     ]}/>{!!f.nod_spans?.length&&<div className="dl-spans">{f.nod_spans.slice(0,12).map((x:Span,i:number)=><button key={i} onClick={()=>seek(x.start_sec)}><Play/>Nod-like · {span(x)}</button>)}</div>}{f.notes?.map((n:string)=><small key={n}>{n}</small>)}</>:
       <p>{d.quality.find(q=>q.id==='face')?.note||'Visual measurements were skipped.'}</p>}
 
+    </>}
+    {view==='body'&&<>
     <h3>Upper body and gestures</h3>
     {b?<><Tiles rows={[
       ['Shoulders visible',pct(b.upper_body_visible_fraction),`${b.valid} of ${b.sampled} frames at ${b.sample_fps} fps`],
@@ -192,13 +203,17 @@ export function DeliveryPanel({delivery:d,duration,now,seek,political}:{delivery
       {b.notes?.map((n:string)=><small key={n}>{n}</small>)}</>:
       <p>{d.skipped.find(x=>x.startsWith('Upper-body'))||'Upper-body measurements were skipped.'}</p>}
 
+    </>}
+    {view==='delivery'&&<>
     <h3>Change markers</h3>
     {d.changes.length?<ul className="dl-changes">{d.changes.map((c,i)=><li key={i}><button onClick={()=>seek(c.start_sec)}><Play/>{span(c)}</button>
-      <span><b>{c.label}</b> {c.direction} than the clip median: {num(c.value)} vs {num(c.baseline)} {c.unit} · coverage {pct(c.coverage)}{c.warnings.length?' · '+c.warnings.join(' '):''}</span></li>)}</ul>:
+      <span><b>{c.label}</b> {c.direction} than the shot median · {num(c.value,3)} vs {num(c.baseline,3)} {c.unit} · coverage {pct(c.coverage)}{c.warnings.length?' · '+c.warnings.join(' '):''}</span></li>)}</ul>:
       <p>No changes beyond the provisional thresholds{Object.keys(d.change_notes).length?', or too few usable windows':''}.</p>}
     <small>Thresholds are provisional and not yet calibrated on annotated clips. A coincident change never explains a statement's accuracy.</small>
 
+    </>}
+    {view==='technical'&&<>
     {(!!d.warnings.length||!!d.skipped.length)&&<><h3>Limitations</h3><ul className="dl-notes">{[...d.warnings,...d.skipped.map(x=>'Skipped · '+x)].map(x=><li key={x}>{x}</li>)}</ul></>}
-    <small>Measurement version {d.measurement_version}</small>
+    <small>Measurement version {d.measurement_version}</small></>}
   </section>
 }

@@ -1,0 +1,263 @@
+import {useEffect,useRef,useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import {AudioLines,ArrowRight,Check,CircleHelp,CloudUpload,Download,FileVideo,Landmark,LockKeyhole,Mic,Monitor,RotateCcw,ShieldCheck,Video,X,LoaderCircle,Shuffle,ScanLine,Circle,CircleCheck} from 'lucide-react'
+import {analyze,release,type Report,type Session} from './api'
+import {Interview,defaultProfile,ProfileInputs,generate,initialWork,type Work} from './Interview'
+import {Recorder} from './Recorder'
+import {Review,type Notes} from './Review'
+import './style.css'
+import './dashboard.css'
+import {Political} from './Political'
+import {DeliveryPanel} from './Delivery'
+import {AnswerRelevance,type Proposal,type Question} from './Coverage'
+import {SpeakerWords} from './Quotes'
+import {Transcript,Waveform} from './Transcript'
+import {PracticeOverview,PoliticalOverview} from './Overview'
+import {attempt,buildReport,save,validate,type Attempt,type PointState,type PoliticalState,type Response} from './report'
+import type {SpeakerQuote} from './generated-types'
+
+const STAGES=['Uploading locally…','Checking video and sound…','Transcribing speech on this computer…','Measuring voice and pauses…','Checking picture and face…']
+const TABS={practice:[['overview','Overview'],['coach','Coach'],['relevance','Answer relevance'],['delivery','Delivery'],['transcript','Transcript'],['star','Self-review'],['export','Export']],
+  political:[['overview','Overview'],['claims','Claims & sources'],['relevance','Answer relevance'],['words',"Speaker's own words"],['delivery','Delivery'],['transcript','Transcript'],['export','Export']]}
+
+const clock=(time:number)=>Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0')
+
+function Studio(){
+  const [mode,setMode]=useState('practice')
+  const practice=mode==='practice'
+  const [record,setRecord]=useState(false)
+  const [file,setFile]=useState<File>()
+  const [url,setUrl]=useState('')
+  const [error,setError]=useState('')
+  const [profile,setProfile]=useState(defaultProfile)
+  const [index,setIndex]=useState(0)
+  const [question,setQuestion]=useState(generate(defaultProfile,0))
+  const [tier,setTier]=useState('free')
+  const [work,setWork]=useState<Work>()
+  const [previous,setPrevious]=useState<Attempt>()
+  const [tab,setTab]=useState('overview')
+  const [points,setPoints]=useState<PointState[]>([])
+  const [quotes,setQuotes]=useState<SpeakerQuote[]>([])
+  const [withTranscript,setWithTranscript]=useState(true)
+  const [dirty,setDirty]=useState(false)
+  const [exportNote,setExportNote]=useState('')
+  const [stage,setStage]=useState('')
+  const [session,setSession]=useState<Session>()
+  const [coaching,setCoaching]=useState(false)
+  const [maximum,setMaximum]=useState(30)
+  const [offlineSpeech,setOfflineSpeech]=useState(false)
+  const [hasKey,setHasKey]=useState(false)
+  const [hasVision,setHasVision]=useState(false)
+  const [visual,setVisual]=useState(true)
+  const [now,setNow]=useState(0)
+  useEffect(()=>{return ()=>{if(session)void release(session)}},[session])
+  const [checked,setChecked]=useState(false)
+  const [busy,setBusy]=useState('')
+  const [ready,setReady]=useState(false)
+  const [drag,setDrag]=useState(false)
+  const [report,setReport]=useState<Report>()
+  const [political,setPolitical]=useState<PoliticalState>()
+  const [notes,setNotes]=useState<Notes>({})
+  const player=useRef<HTMLVideoElement>(null)
+  const input=useRef<HTMLInputElement>(null)
+  const help=useRef<HTMLDialogElement>(null)
+  const controller=useRef<AbortController|null>(null)
+  const [online,setOnline]=useState(false)
+
+  useEffect(()=>{
+    const probe=()=>fetch('/api/health').then(r=>r.json()).then(r=>{
+      setOnline(r.status==='ok'&&r.phase===5);setMaximum(r.max_cents||30);setHasVision(!!r.vision)
+      setOfflineSpeech(r.speech);setHasKey(r.astra)
+    }).catch(()=>setOnline(false))
+    probe()
+    const timer=setInterval(probe,15000)
+    return ()=>clearInterval(timer)
+  },[])
+  useEffect(()=>{
+    if(!file){setUrl('');return}
+    const link=URL.createObjectURL(file)
+    setUrl(link)
+    return ()=>URL.revokeObjectURL(link)
+  },[file])
+
+  function choose(next?:File){
+    setSession(undefined);setWork(undefined)
+    setNotes({});setPolitical(undefined);setPoints([]);setQuotes([]);setTab('overview');setDirty(false);setExportNote('')
+    setError('');setReady(false);setChecked(false);setReport(undefined);setFile(undefined)
+    if(!next)return
+    if(!/\.(mp4|mov|webm)$/i.test(next.name))return setError('Choose an MP4, MOV or WebM video.')
+    if(!next.size || next.size>200_000_000)return setError('Choose a non-empty video up to 200 MB.')
+    setFile(next)
+  }
+  async function start(){
+    if(!file||!checked||!ready||busy)return
+    const c=new AbortController()
+    controller.current=c
+    setError('')
+    try{
+      const result=await analyze(file,mode,practice?question:'',c.signal,m=>{setBusy(m);setStage(m)},
+        practice?profile:{...defaultProfile,language:profile.language},tier,setSession,visual)
+      if(!c.signal.aborted){
+        setReport(result);setWork(initialWork(result,Math.min(20,maximum)))
+        window.scrollTo(0,0)
+      }
+    }catch(e){
+      if(!c.signal.aborted)setError(e instanceof Error?e.message:'Analysis failed.')
+    }finally{setBusy('');controller.current=null}
+  }
+  useEffect(()=>{if(report)setDirty(true)},[report,work,political,notes,points,quotes])
+  useEffect(()=>{
+    if(!report||!dirty)return
+    const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''}
+    window.addEventListener('beforeunload',warn)
+    return ()=>window.removeEventListener('beforeunload',warn)
+  },[report,dirty])
+  const seek=(t:number)=>{const el=player.current;if(!el)return;el.currentTime=t;el.scrollIntoView({block:'center'});void el.play()}
+  const responses:Response[]=practice?(work?.rows||[]).map((r,index)=>({index,text:r.text,start_sec:r.start_sec,end_sec:r.end_sec})):
+    (political?.confirmed?political.turns.filter(t=>t.role==='speaker'):[])
+  const questions:Question[]=!report?[]:practice?(report.question.trim()?[{key:'q',text:report.question}]:[]):
+    (political?.confirmed?political.turns.filter(t=>t.role==='question'&&t.text.trim()).map(t=>({key:'t'+t.index,text:t.text,span:{start_sec:t.start_sec,end_sec:t.end_sec}})):[])
+  const proposals:Proposal[]=practice?(work?.receipt?.feedback?.points||[]).map(p=>({key:'q',point:p.point,coverage:p.coverage,evidence:p.segment>=0?[p.segment]:[],explanation:p.explanation})):
+    (political?.answers||[]).map(a=>({key:'t'+a.question,point:political!.turns[a.question]?.text||'',coverage:a.coverage,evidence:[a.response],explanation:a.explanation}))
+  const built=()=>report&&buildReport({raw:report,mode,question,work,star:notes.steps||[],political,points,responses,quotes,includeTranscript:withTranscript})
+  const current=report&&practice?attempt(built()!):undefined
+  function retry(next:string){
+    setPrevious(current);setQuestion(next);setRecord(true);choose();window.scrollTo(0,0)
+  }
+  async function download(){
+    setExportNote('')
+    try{
+      const checked=await validate(built())
+      save(checked,'speaklens-'+mode+'-report.json')
+      setDirty(false);setExportNote('Validated against schema 1.1 and downloaded.')
+    }catch(e){setExportNote(e instanceof Error?e.message:String(e))}
+  }
+  const go=(t:string)=>{setTab(t);setTimeout(()=>document.getElementById('panel-'+t)?.scrollIntoView({block:'start'}),0)}
+  const step=STAGES.indexOf(stage)
+  return <>
+    <header><nav><strong><i><AudioLines/></i>SpeakLens <em>AI</em></strong>
+      <div className="tools"><span className="connection"><b className={online?'on':''}/>{online?'Local server online':'Connecting to server'}</span>
+      <button onClick={()=>help.current?.showModal()}><CircleHelp/>How it works</button></div>
+    </nav></header>
+    <main>
+      <h1>{report?(practice?'Recording overview':'Statement review'):'New analysis'}</h1>
+      <p>{report?(practice?'Review your video quality and jump to quiet sections.':'Review the transcript below, check figures and compare sources.'):'Choose a workflow, then add your video to get started.'}</p>
+      {!report&&<div className="choices">
+        {['practice','political'].map((m,i)=><button disabled={!!busy} key={m} aria-pressed={m===mode} onClick={()=>{setMode(m);setChecked(false);setRecord(false)}}>
+          <i>{i?<Landmark/>:<Mic/>}</i>
+          <span><strong>{i?'Political statement':'Interview practice'}</strong>
+          <small>{i?'Review a public speech or interview.':'Practice an answer and review your delivery.'}</small></span>
+          <b>{m===mode&&<Check/>}</b>
+        </button>)}
+      </div>}
+      <div className="layout">
+        <section>
+          <div className="bar"><h2>{report?'Playback':'Your video'}</h2>
+          {!file&&<div className="switch">
+            <button aria-pressed={!record} onClick={()=>setRecord(false)}><CloudUpload/> Upload</button>
+            <button aria-pressed={record} onClick={()=>setRecord(true)}><Video/> Record</button>
+          </div>}
+          {file&&!busy&&!report&&<button onClick={()=>choose()}><X/> Remove</button>}</div>
+          {file&&url?<><video key={url} ref={player} controls preload="metadata" playsInline src={url} onTimeUpdate={e=>setNow(e.currentTarget.currentTime)}
+            onLoadedMetadata={e=>{
+              const v=e.currentTarget
+              if(v.duration>300&&Number.isFinite(v.duration))setError('This recording exceeds 5 minutes.')
+              else if(!v.videoWidth)setError('This file has no playable video.')
+              else setReady(true)
+            }} onError={()=>{setError('Your browser could not play this video. Try H.264 MP4.');setReady(false)}}/>
+            {report&&<Waveform delivery={report.delivery} quiet={report.quiet_intervals} duration={report.duration_sec} now={now} seek={t=>{const el=player.current;if(el)el.currentTime=t}}/>}
+            <div className="filename"><FileVideo/><span>{file.name}</span>{(file.size/1e6).toFixed(1)} MB</div></>:
+          record?<Recorder onFile={choose}/>:<>
+            <input hidden type="file" ref={input} accept=".mp4,.webm,.mov" onChange={e=>{choose(e.target.files?.[0]);e.target.value=''}}/>
+            <button className={'drop '+(drag?'drag':'')} onClick={()=>input.current?.click()}
+              onDragOver={e=>{e.preventDefault();setDrag(true)}} onDragLeave={()=>setDrag(false)}
+              onDrop={e=>{e.preventDefault();setDrag(false);choose(e.dataTransfer.files[0])}}>
+              <div className="art"><span/><span/><i><FileVideo/></i><b><CloudUpload/></b></div>
+              <strong>Drop your video here</strong><small>MP4, MOV or WebM · Up to 200 MB · 5 min</small>
+              <span className="browse">Browse files</span>
+            </button></>}
+          {error&&<p role="alert">{error}</p>}
+          <div className="privacy"><ShieldCheck/>Your video and audio stay on this device.</div>
+          {!report&&practice&&record&&<p>{question}</p>}
+        </section>
+        {report?<section>
+          <h2>Local measurements</h2>
+          <div className="metrics">{[['Duration',clock(report.duration_sec)],['Resolution',report.width+' × '+report.height],['Peak level',report.peak_db+' dBFS'],['Quiet sections',report.quiet_intervals.length]].map(([key,value])=><div key={key}><small>{key}</small><strong>{value}</strong></div>)}</div>
+          <small>Quiet sections are at least 0.7 seconds below −40 dB. They may include leading or trailing silence.</small>
+          <div className="gaps">{report.quiet_intervals.map(g=><button key={g.start_sec} onClick={()=>{const el=player.current!;el.currentTime=g.start_sec;void el.play()}}>{clock(g.start_sec)} · {(g.end_sec-g.start_sec).toFixed(1)}s</button>)}</div>
+          <button className="primary" disabled={coaching} onClick={()=>go('export')}><Download/> Export report</button>
+          {dirty&&<small className="retention">Closing or refreshing this tab loses unsaved work. Export first.</small>}
+          <button className="again" disabled={coaching} onClick={()=>{setPrevious(undefined);choose();window.scrollTo(0,0)}}><RotateCcw/> New analysis</button>
+        </section>:<section>
+          <h2>Analysis settings</h2>
+          {practice&&!busy&&<ProfileInputs profile={profile} change={p=>{
+            if(question===generate(profile,index))setQuestion(generate(p,index))
+            setProfile(p)
+          }}/>}
+          <div className="label">{practice?'Interview question':'Review focus'}{practice&&<button disabled={!!busy} onClick={()=>{setIndex(index+1);setQuestion(generate(profile,index+1))}}><Shuffle/> Next question</button>}</div>
+          {practice?<textarea aria-label="Interview question" disabled={!!busy} value={question} maxLength={1000} onChange={e=>setQuestion(e.target.value)}/>:<>
+            <small>Check public statements against records, verify numbers and compare earlier quotes.</small>
+            <label className="pc-language">Speech &amp; feedback
+              <select disabled={!!busy} value={profile.language} onChange={e=>setProfile({...profile,language:e.target.value})}>
+                <option value="auto">Auto</option><option value="en">English</option><option value="si">සිංහල</option>
+              </select>
+            </label></>}
+          <div className="label">Analysis mode</div>
+          <div className="tiers"><button disabled={!!busy} aria-pressed={tier==='free'} onClick={()=>setTier('free')}>Free</button>
+            <button disabled={!!busy} aria-pressed={tier==='standard'} onClick={()=>setTier('standard')}>Standard</button><span><LockKeyhole/>Advanced</span></div>
+          <small className="details"><Monitor/>{tier==='standard'?
+            'Review cost before Astra '+(practice?'coaching':'extraction and verification')+(hasKey?'':' · Key required'):
+            (!practice?'Manual fact check · Optional Tavily search':offlineSpeech?'Offline transcription · No API key':'Local checks · Manual transcript')}</small>
+          <label><input type="checkbox" disabled={!!busy} checked={!visual} onChange={e=>setVisual(!e.target.checked)}/>Audio-only analysis · skip picture and face measurements</label>
+          {visual&&!hasVision&&<small className="details"><ScanLine/>Face measurements need the local vision model. Picture quality still runs.</small>}
+          <label><input type="checkbox" disabled={!!busy} checked={checked} onChange={e=>setChecked(e.target.checked)}/>I have permission to analyze this recording.</label>
+          {busy?<><ol className="stages" aria-label="Processing stages">{STAGES.map((s,i)=><li key={s} className={i<step?'done':i===step?'now':''}>
+              {i<step?<CircleCheck/>:i===step?<LoaderCircle/>:<Circle/>}{s.replace('…','')}{i===STAGES.length-1&&!visual?' (skipped)':''}</li>)}</ol>
+            <p role="status">{busy}</p><button className="again" onClick={()=>controller.current?.abort()}>Cancel</button></>:
+          <button className="primary" onClick={start} disabled={!ready||!checked||!online||(practice&&!question.trim())}><ScanLine/>Analyze video<ArrowRight/></button>}
+        </section>}
+      </div>
+      {report&&<>
+        <div className="tabs" role="tablist" aria-label="Report sections">{TABS[practice?'practice':'political'].map(([id,label])=>
+          <button key={id} role="tab" id={'tab-'+id} aria-selected={tab===id} aria-controls={'panel-'+id} tabIndex={tab===id?0:-1}
+            onClick={()=>setTab(id)} onKeyDown={e=>{
+              const list=TABS[practice?'practice':'political'].map(x=>x[0]);const at=list.indexOf(tab)
+              const next=e.key==='ArrowRight'?list[(at+1)%list.length]:e.key==='ArrowLeft'?list[(at-1+list.length)%list.length]:null
+              if(next){e.preventDefault();setTab(next);document.getElementById('tab-'+next)?.focus()}}}>{label}</button>)}</div>
+        {TABS[practice?'practice':'political'].map(([id])=><div key={id} role="tabpanel" id={'panel-'+id} aria-labelledby={'tab-'+id} hidden={tab!==id}>
+          {id==='overview'&&(practice?<PracticeOverview {...{question,work,points,retry,go,previous}} delivery={report.delivery} current={current!}/>:
+            <PoliticalOverview state={political} {...{quotes,points,go}} delivery={report.delivery}/>)}
+          {id==='coach'&&work&&<Interview {...{report,session,work,setWork,retry,maximum,seek}} points={points.filter(p=>p.key==='q').map(p=>p.point)} busy={coaching} setBusy={setCoaching}/>}
+          {id==='claims'&&session&&<Political {...{report,session,maximum,seek}} busy={coaching} setBusy={setCoaching} save={setPolitical as (d:unknown)=>void}/>}
+          {id==='relevance'&&<AnswerRelevance {...{questions,responses,points,setPoints,proposals,seek}} political={!practice}/>}
+          {id==='words'&&session&&<SpeakerWords {...{session,quotes,setQuotes,seek}} turns={political?.turns||[]} ready={!!political?.confirmed}
+            speaker={political?.metadata.speaker||''} language={report.profile.language} delivery={report.delivery} showDelivery={t=>{go('delivery');seek(t)}}/>}
+          {id==='delivery'&&(report.delivery?<DeliveryPanel delivery={report.delivery} duration={report.duration_sec} now={now} seek={seek} political={!practice}/>:
+            <section className="review"><h2>Delivery</h2><p>No delivery measurements for this recording.</p></section>)}
+          {id==='transcript'&&<Transcript segments={report.segments} now={now} seek={seek}
+            reviewed={practice?work?.rows.map(r=>r.text):political?.turns.map(t=>t.text)} roles={practice?undefined:political?.turns.map(t=>t.role)}/>}
+          {id==='star'&&<Review question={question} notes={notes} update={setNotes}/>}
+          {id==='export'&&<section className="review export">
+            <h2>Export report</h2>
+            <p>The report follows schema 1.1 and is checked by the local server before download. It includes methodology, limitations, timestamps, sources{practice?', the rubric version':''} and the measurements shown here.</p>
+            <label className="pc-check"><input type="checkbox" checked={withTranscript} onChange={e=>setWithTranscript(e.target.checked)}/>Include the transcript (original and reviewed text)</label>
+            <ul className="dl-notes"><li>Never included: private practice notes, how-you-felt notes, raw video or audio, face landmarks, access tokens.</li>
+              <li>{practice?'STAR self-review checks are included.':'Claims keep their quoted words even without the transcript.'}</li>
+              <li>The file stays on your device. Treat it as private if it contains a transcript.</li></ul>
+            <button className="primary" onClick={download}><Download/> Validate and download JSON</button>
+            {exportNote&&<p role="status">{exportNote}</p>}
+            <small className="retention">{dirty?'You have changes that are not in a downloaded report. Closing or refreshing this tab loses them.':'Your latest changes are in the downloaded report.'}</small>
+          </section>}
+        </div>)}
+      </>}
+    </main>
+    <dialog ref={help}><div className="bar"><h2>How it works</h2><button aria-label="Close" onClick={()=>help.current?.close()}><X/></button></div>
+      <p>1. Select a workflow and upload a short video, or record with your camera and microphone.</p>
+      <p>2. Preview it, confirm permission and run the local checks. FFmpeg reads the picture and sound on this computer.</p>
+      <p>3. Review recording quality and the delivery timeline. Each signal is compared only with the rest of the same recording.</p>
+      <p>4. Replay any marker or export the report before closing this tab. Temporary media is removed after processing.</p>
+      <small>Standard requests require approval after transcript review. Political review and Standard interview jobs expire after 30 minutes of inactivity. Delivery measurements and quiet intervals do not establish honesty, stress or mental state.</small>
+    </dialog>
+  </>
+}
+createRoot(document.getElementById('root')!).render(<Studio/>)
